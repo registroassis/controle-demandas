@@ -1,0 +1,45 @@
+rules_version = '2';
+// Regras do projeto Firebase "lista-de-presenca" — servem para os DOIS sites:
+//   • Lista de presença da festa (coleções festa2026 e festa2026_config)
+//   • Controle de Demandas (coleções dem_...)
+// Cole este conteúdo em: Firebase Console > Firestore Database > Regras > Publicar
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function soMuda(campos) { return request.resource.data.diff(resource.data).affectedKeys().hasOnly(campos); }
+
+    // ---------- Lista de presença da festa (como já funcionava) ----------
+    match /festa2026/{doc=**} { allow read, write: if true; }
+    match /festa2026_config/{doc=**} { allow read, write: if true; }
+
+    // ---------- Controle de Demandas ----------
+    match /dem_usuarios/{uid} {
+      allow read, create, update, delete: if true;
+    }
+
+    // Demandas não são apagadas, apenas canceladas
+    match /dem_demandas/{id} {
+      allow read, update: if true;
+      allow create: if request.resource.data.titulo is string;
+      allow delete: if false;
+
+      // Histórico permanente: só pode ser criado, nunca alterado ou apagado
+      match /dem_historico/{hid} {
+        allow read, create: if true;
+        allow update, delete: if false;
+      }
+    }
+
+    // Página "Histórico" (consulta de todos os históricos)
+    match /{path=**}/dem_historico/{hid} {
+      allow read: if true;
+    }
+
+    // Avisos: depois de criados, só podem ser marcados como lidos
+    match /dem_notificacoes/{nid} {
+      allow read, create: if true;
+      allow update: if soMuda(['lida', 'lidaEm']);
+      allow delete: if false;
+    }
+  }
+}
