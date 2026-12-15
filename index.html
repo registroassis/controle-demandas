@@ -581,7 +581,7 @@ class FirebaseStore {
     this.app = A.initializeApp(this.cfg, 'controle-demandas');
     this.db = F.getFirestore(this.app);
   }
-  _err(e){ console.error(e); if(e?.code==='permission-denied') toast('Sem permissão para acessar parte dos dados. Confira as regras do Firestore.','err'); }
+  _err(e){ console.error(e); S.erroBanco = e?.code==='permission-denied' ? 'regras' : (e?.message||'erro'); mostrarErroBanco(); }
   _docs(qs,k='id'){ return qs.docs.map(s=>({[k]:s.id, ...s.data()})); }
   async createUser(p){ const r=await this.F.addDoc(this.F.collection(this.db,C_USU),{...p,criadoEm:Date.now()}); return r.id; }
   async createUsers(lista){ const {F}=this; const b=F.writeBatch(this.db); for(const p of lista) b.set(F.doc(F.collection(this.db,C_USU)),{...p,criadoEm:Date.now()}); await b.commit(); }
@@ -636,6 +636,10 @@ function colaboradoresAtivos(){ return S.users.filter(u=>u.ativo!==false && u.re
 function visiveis(){ return S.demandas.filter(d=>d.status!=='cancelada'); }
 
 /* ======================= UI básica ======================= */
+function mostrarErroBanco(){ const el=$('#page'); if(!el||$('#erro-banco')) return;
+  const regras=S.erroBanco==='regras';
+  el.insertAdjacentHTML('afterbegin',`<div id="erro-banco" class="card" style="border-left:5px solid var(--red);margin-bottom:16px"><h3 style="color:var(--red)">${regras?'O banco de dados ainda não liberou o acesso':'Não foi possível conectar ao banco de dados'}</h3>
+    <p style="margin:8px 0 0">${regras?'Falta publicar as regras no Firebase: abra o projeto <b>lista-de-presenca</b> no console do Firebase, vá em <b>Firestore Database &gt; Regras</b>, cole o conteúdo do arquivo <b>firestore.rules</b> e clique em <b>Publicar</b>. Depois, recarregue esta página.':escH(S.erroBanco)}</p></div>`); }
 function toast(msg, tipo='', ms=4200){
   const t=document.createElement('div'); t.className='toast '+tipo; t.textContent=msg;
   $('#toasts').appendChild(t); setTimeout(()=>{ t.style.transition='opacity .3s'; t.style.opacity='0'; setTimeout(()=>t.remove(),300); }, ms);
@@ -689,7 +693,7 @@ function startSession(){
 }
 let refreshTimer=null;
 function scheduleRefresh(){ if(refreshTimer) return; refreshTimer=setTimeout(()=>{ refreshTimer=null; refresh(); }, 40); }
-function refresh(){ if(!S.me||!cur) return; S.now=Date.now(); const el=$('#page'); if(!el) return; try{ cur.page.update(el,cur.ctx); }catch(e){ console.error(e); } renderNav(); updateBell(); }
+function refresh(){ if(!S.me||!cur) return; S.now=Date.now(); const el=$('#page'); if(!el) return; try{ cur.page.update(el,cur.ctx); }catch(e){ console.error(e); } if(S.erroBanco) mostrarErroBanco(); renderNav(); updateBell(); }
 
 /* ======================= Estrutura (menu lateral) ======================= */
 const NAV = [
@@ -753,7 +757,7 @@ function route(){
   $('#ptitle').textContent=t; document.title=`${t} | Demandas · Registro de Assis`;
   document.body.classList.remove('menu-open'); fecharSino();
   const el=$('#page'); el.innerHTML=''; el.className='page page-'+ctx.name;
-  page.mount(el,ctx); renderNav(); updateBell(); window.scrollTo(0,0);
+  page.mount(el,ctx); if(S.erroBanco) mostrarErroBanco(); renderNav(); updateBell(); window.scrollTo(0,0);
 }
 
 /* ======================= Ações sobre demandas ======================= */
