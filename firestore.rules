@@ -9,8 +9,8 @@ service cloud.firestore {
     function soMuda(campos) { return request.resource.data.diff(resource.data).affectedKeys().hasOnly(campos); }
 
     // ---------- Lista de presença da festa (como já funcionava) ----------
-    match /festa2026/{doc=**} { allow read, write: if true; }
-    match /festa2026_config/{doc=**} { allow read, write: if true; }
+    match /festa2026/{id} { allow read, write: if true; }
+    match /festa2026_config/{id} { allow read, write: if true; }
 
     // ---------- Controle de Demandas ----------
     match /dem_usuarios/{uid} {
