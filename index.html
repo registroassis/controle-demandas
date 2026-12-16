@@ -628,7 +628,7 @@ function lerEu(){ try{ return localStorage.getItem('rda_eu'); }catch(e){ return 
 function gravarEu(uid){ try{ uid?localStorage.setItem('rda_eu',uid):localStorage.removeItem('rda_eu'); }catch(e){} }
 function atualizarEu(){ const u=userById(lerEu()); const antes=S.me?.uid; S.me = u ? {...u, perfil:'admin'} : SEM_PESSOA; aplicarVisibilidade(); if(antes!==S.me.uid){ seenNotifs.clear(); notifsPrimed=false; detectarNovasNotifs(); } updateMeBox(); }
 function escolherPessoa(obrig=false){
-  const us=colaboradoresAtivos();
+  const us=S.users.filter(u=>u.ativo!==false).sort((a,b)=>ordemEquipe(a)-ordemEquipe(b)||a.nome.localeCompare(b.nome,'pt-BR'));
   if(!us.length){ toast('Cadastre primeiro a equipe na página Colaboradores.','warn'); location.hash='#/colaboradores'; return; }
   const close=modal({titulo:'Quem está usando?', largura:520, corpo:`<p class="muted" style="margin-top:0">Escolha o seu nome. Ele aparece no histórico e mostra os seus avisos no sino. Fica guardado neste computador.</p><div class="pessoas">${us.map(u=>`<button class="pessoa ${u.uid===S.me?.uid?'on':''}" data-eu="${u.uid}">${avatar(u,40)}<span>${escH(u.nome)}</span></button>`).join('')}</div>`,
     botoes: obrig?[]:[{label:'Fechar',cls:'ghost'}],
