@@ -784,7 +784,9 @@ function montarAviso(d, tipo, extra={}){
     transferida:['DEMANDA PASSADA PARA VOCÊ',`Você foi incluído(a) como responsável por uma demanda${extra.de?` (antes com ${extra.de})`:''}.`],
     h24:['ALERTA DE PRAZO','Você possui uma demanda próxima do vencimento (menos de 24 horas).'],
     h2:['ALERTA DE PRAZO','Você possui uma demanda próxima do vencimento (menos de 2 horas).'],
-    vencido:['PRAZO VENCIDO','O prazo da sua demanda venceu e ela ainda não foi concluída.']
+    vencido:['PRAZO VENCIDO','O prazo da sua demanda venceu e ela ainda não foi concluída.'],
+    pegada:['SUA DEMANDA FOI PEGA',`${extra.por||'Outra pessoa'} pegou esta demanda para fazer.`],
+    conclpeg:['DEMANDA CONCLUÍDA POR QUEM PEGOU',`A demanda de ${extra.de||'—'} foi feita e concluída por ${extra.por||'—'}.`]
   }[tipo];
   const linhas=[`Tarefa: ${d.titulo}.`,`Criada por: ${d.solicitante}.`,`Prazo final: ${fmtPrazo(d.prazo)}.`,`Situação: ${STATUS[d.status]}${isAtrasada(d,Date.now())?' (em atraso)':''}.`];
   if((tipo==='atribuida'||tipo==='transferida') && URG[d.urgencia]) linhas.splice(2,0,`Urgência: ${URG[d.urgencia]}.`);
@@ -830,6 +832,18 @@ async function definirResponsaveis(d, novos){
   toast(`✓ ${txt.replace(` por ${quem()}`,'')}`,'ok');
   S.flash={uid:add[0]||null, id:d.id, until:Date.now()+1800}; scheduleRefresh();
 }
+function podePegar(d){ const me=S.me; if(!me?.uid) return false; if(!temResp(d)||fim(d)||ehDe(d,me.uid)) return false; if(d.categoria==='vinculos' && !temAcessoVin(me)) return false; return true; }
+async function pegarDemanda(id){
+  const d=S.todas.find(x=>x.id===id); if(!d||!podePegar(d)) return;
+  const antes=rs(d); const deNome=antes.map(nomeDe).join(', ');
+  if(!(await confirmar('Pegar demanda',`Você vai pegar a demanda "${d.titulo}", que está com ${deNome}.\n\n${deNome} continua vendo a demanda e recebe um aviso. Quando você concluir, vai aparecer que foi feita por você.`,'Pegar demanda'))) return;
+  const now=Date.now(); const novos=[...antes,S.me.uid];
+  const patch={responsaveis:novos, responsavelUid:novos[0], responsavelNome:novos.map(nomeDe).join(', '), pegaPor:{uid:S.me.uid,nome:S.me.nome,em:now,de:deNome,deUids:antes}, atualizadoEm:now};
+  await store.updateDemanda(d.id,patch); const nd={...d,...patch};
+  await hist(nd,'pegada',`${quem()} pegou a demanda de ${deNome} para fazer.`,{de:antes,para:[S.me.uid]});
+  for(const u of antes) await notificar(u,nd,'pegada',{por:quem()});
+  toast(`✓ Você pegou a demanda "${d.titulo}". Ela agora aparece nas suas tarefas.`,'ok',5000);
+}
 async function atribuir(d, uid, deUid=null){
   if(!userById(uid)) return toast('Selecione um responsável.','err');
   const atual=rs(d);
@@ -852,6 +866,12 @@ async function mudarStatus(d, novo){
   let tipo='status', texto=`Situação alterada de "${STATUS[d.status]}" para "${STATUS[novo]}" por ${quem()}.`;
   if(novo==='em_andamento' && !d.iniciadoEm){ tipo='iniciada'; texto=`Execução iniciada por ${quem()}.`; }
   if(novo==='concluida'){ tipo='concluida'; texto=`Concluída por ${quem()}. Tempo de execução: ${fmtDur(tempoExec(nd))}.`+(!d.prazo?'':now>d.prazo?` Entregue com atraso de ${fmtDur(now-d.prazo)}.`:' Entregue dentro do prazo.'); }
+  if(novo==='concluida' && d.pegaPor && d.pegaPor.uid===S.me?.uid){
+    texto=`Demanda de ${d.pegaPor.de} feita e concluída por ${quem()} (pegou a demanda em ${fmtDT(d.pegaPor.em)}). Tempo de execução: ${fmtDur(tempoExec(nd))}.`;
+    const avisar=new Set(S.users.filter(u=>PERFIL_MAX.some(n=>norm(n)===norm(firstName(u.nome)))).map(u=>u.uid));
+    (d.pegaPor.deUids||[]).forEach(u=>avisar.add(u)); if(S.me?.uid) avisar.delete(S.me.uid);
+    for(const u of avisar) await notificar(u,nd,'conclpeg',{de:d.pegaPor.de,por:quem()});
+  }
   await hist(nd,tipo,texto,{de:d.status,para:novo});
   toast(novo==='concluida'?'✓ Demanda concluída.':`Situação: ${STATUS[novo]}.`,'ok');
 }
@@ -1017,7 +1037,7 @@ function cardHTML(d, o={}){
   const fl = S.flash && S.flash.id===d.id && S.flash.until>Date.now();
   return `<div class="kcard cat-${d.categoria} ${late?'late':''} ${fl?'flash':''}" ${pode?'draggable="true"':''} data-drag="${d.id}" data-act="abrir" data-id="${d.id}">
     <div class="k-t">${escH(d.titulo)}</div>
-    <div class="k-tags">${catTag(d.categoria)}${o.semUrg?'':urgTag(d.urgencia)}${o.comStatus?stTag(d):(late?`<span class="tag t-red">${ic('alert',11)}Em atraso · ${STATUS[d.status]}</span>`:'')}</div>
+    <div class="k-tags">${catTag(d.categoria)}${o.semUrg?'':urgTag(d.urgencia)}${d.pegaPor?`<span class="tag t-blue">${ic('swap',11)}Pega por ${escH(firstName(d.pegaPor.nome))}</span>`:''}${o.comStatus?stTag(d):(late?`<span class="tag t-red">${ic('alert',11)}Em atraso · ${STATUS[d.status]}</span>`:'')}</div>
     ${d.prazo?`<div class="k-meta"><span class="${rp.c}">${ic('cal',13)} ${fmtCurto(d.prazo)}</span>${d.status!=='concluida'&&rp.c?`<span class="${rp.c}">${escH(rp.t)}</span>`:''}</div>`:''}
     ${o.semResp?'':`<div class="k-p">${temResp(d)?respHTML(d,18):'<span>Sem responsável</span>'}</div>`}
     ${o.semResp&&rs(d).length>1?`<div class="k-p"><span>Com: ${escH(nomesResp(d))}</span></div>`:''}
@@ -1128,7 +1148,7 @@ PAGES.adicionar={ title:'Adicionar demanda', admin:true,
 };
 
 /* ---------- Quadro: Ver tarefas / Distribuir ---------- */
-function viewsDisponiveis(){ return [['distribuir','A distribuir',true],['status','Status'],['prioridade','Prioridade'],['categorias','Categorias'],['calendario','Calendário'],['responsavel','Responsável',true],['lista','Lista']].filter(v=>!v[2]||isAdmin()); }
+function viewsDisponiveis(){ return [['distribuir','A distribuir',true],['status','Status'],['prioridade','Prioridade'],['categorias','Categorias'],['calendario','Calendário'],['responsavel','Responsável',true],['lista','Lista'],['pegar','Pegar de outra pessoa']].filter(v=>!v[2]||isAdmin()); }
 function montarQuadro(el, ctx, viewFixa){
   const f=F.board; const q=ctx.q||{};
   if(viewFixa) f.view=viewFixa; else if(q.view) f.view=q.view; else if(f.view==='distribuir') f.view='status';
@@ -1153,7 +1173,7 @@ function desenharQuadro(el){
   let L=aplicarFiltros(S.demandas, ff, 'prazo');
   if(['status','distribuir','responsavel'].includes(f.view) && f.status) L=aplicarFiltros(L,{status:f.status},'prazo');
   const sel=$('[data-f=status]',el); if(sel) sel.disabled=['status','distribuir','responsavel'].includes(f.view);
-  box.innerHTML=({distribuir:vDistribuir,status:vStatus,prioridade:vPrioridade,categorias:vCategorias,calendario:vCalendario,responsavel:vResponsavel,lista:vLista}[f.view]||vStatus)(ordenar(L));
+  box.innerHTML=({distribuir:vDistribuir,status:vStatus,prioridade:vPrioridade,categorias:vCategorias,calendario:vCalendario,responsavel:vResponsavel,lista:vLista,pegar:vPegar}[f.view]||vStatus)(ordenar(L));
 }
 function vStatus(L){
   const fila=L.filter(d=>!temResp(d)), at=L.filter(d=>isAtrasada(d));
@@ -1172,6 +1192,15 @@ function vCategorias(L){
   const sem=ab.filter(d=>!CAT[d.categoria]);
   const cols=Object.keys(CAT).map(k=>coluna(CAT[k],CAT_COR[k],ab.filter(d=>d.categoria===k),{drop:isAdmin()?`cat:${k}`:'',add:{categoria:k},cardOpts:{comStatus:true}})).join('')+(sem.length?coluna('Sem categoria','gray',sem,{drop:'cat:',cardOpts:{comStatus:true}}):'');
   return `<div class="cols" style="grid-template-columns:repeat(auto-fit,minmax(280px,1fr))">${cols}</div><p class="muted sm" style="margin-top:10px">${CAT.cartorio} e ${CAT.vinculos} ficam sempre separados. Concluídas aparecem na aba Lista. ${isAdmin()?'Arraste para trocar a categoria.':''}</p>`;
+}
+function vPegar(){
+  const f=F.board; const q=norm(f.busca);
+  const L=ordenar(S.todas.filter(d=>podePegar(d) && (!f.cat||d.categoria===f.cat) && (!f.urg||d.urgencia===f.urg) && (!q||norm(`${d.titulo} ${nomesResp(d)}`).includes(q))));
+  if(!S.me?.uid) return `<div class="empty card">Escolha o seu nome para ver as demandas que você pode pegar.</div>`;
+  return `<p class="muted" style="margin:0 0 12px">Demandas em aberto que estão com outras pessoas. Aqui aparecem só o nome, com quem está e o prazo. Ao pegar, a demanda passa a aparecer nas suas tarefas, e quem estava com ela recebe um aviso.</p>
+  ${L.length?`<table class="tbl"><colgroup><col style="width:36%"><col style="width:22%"><col class="hide-sm" style="width:18%"><col style="width:12%"><col style="width:130px"></colgroup>
+  <thead><tr><th>Tarefa</th><th>Com quem está</th><th class="hide-sm">Prazo</th><th>Situação</th><th style="text-align:right">Ação</th></tr></thead>
+  <tbody>${L.map(d=>{ const rp=relPrazo(d); return `<tr><td><b>${escH(d.titulo)}</b><div class="t-sub">${catTag(d.categoria)}${urgTag(d.urgencia)}</div></td><td><span class="cresp">${respHTML(d,20)}</span></td><td class="hide-sm">${d.prazo?fmtCurto(d.prazo):'—'}<div class="t-sub ${rp.c}">${escH(rp.t)}</div></td><td><div class="k-tags">${stTag(d)}</div></td><td style="text-align:right"><button class="btn sm gold" data-act="pegar" data-pid="${d.id}">${ic('swap',13)} Pegar</button></td></tr>`; }).join('')}</tbody></table>`:'<div class="empty card">Nenhuma demanda de outra pessoa disponível para pegar.</div>'}`;
 }
 function vResponsavel(L){ const ab=L.filter(d=>!fim(d)); const fila=ab.filter(d=>!temResp(d));
   return `<div class="cols">${coluna('A distribuir','gold',fila,{cardOpts:{semResp:true,assign:true},add:{}})}${colaboradoresAtivos().map(u=>coluna(u.nome,'person',ab.filter(d=>ehDe(d,u.uid)),{drop:`resp:${u.uid}`,add:{responsaveis:[u.uid]},cardOpts:{semResp:true,comStatus:true},pillHTML:`<span class="pill">${avatar(u,22)} ${escH(u.nome)}</span>`})).join('')}</div>
@@ -1218,7 +1247,7 @@ PAGES.tarefas={ title:()=>isAdmin()?'Ver tarefas':'Minhas tarefas', mount(el,ctx
 PAGES.distribuir={ title:'Distribuir demandas', admin:true, mount(el,ctx){ montarQuadro(el,ctx,'distribuir'); }, update(el){ desenharQuadro(el); } };
 
 /* ---------- Detalhes da demanda ---------- */
-const TL_ICON={criada:['plus','b'],atribuida:['user','b'],transferida:['swap','y'],iniciada:['play','y'],status:['flag','y'],andamento:['note',''],concluida:['check','g'],prazo:['cal','y'],edicao:['edit',''],cancelada:['ban','r'],reaberta:['undo','b'],vencido:['alert','r']};
+const TL_ICON={pegada:['swap','b'],criada:['plus','b'],atribuida:['user','b'],transferida:['swap','y'],iniciada:['play','y'],status:['flag','y'],andamento:['note',''],concluida:['check','g'],prazo:['cal','y'],edicao:['edit',''],cancelada:['ban','r'],reaberta:['undo','b'],vencido:['alert','r']};
 PAGES.demanda={ title:'Detalhes da demanda',
   mount(el,ctx){ this.h=[]; this.id=ctx.param; pageCleanup=store.subHist(ctx.param,h=>{ this.h=h; this.update(el,ctx); }); this.update(el,ctx); },
   update(el,ctx){
@@ -1248,6 +1277,7 @@ PAGES.demanda={ title:'Detalhes da demanda',
             <div><span>Início previsto</span><b>${fmtDT(d.inicio)}</b></div>
             <div><span>Iniciada em</span><b>${fmtDT(d.iniciadoEm)}</b></div>
             <div><span>Prazo máximo</span><b class="${rp.c}">${fmtDT(d.prazo)}</b> <i class="sm ${rp.c}" style="font-style:normal">${d.status!=='concluida'?escH(rp.t):''}</i></div>
+            ${d.pegaPor?`<div style="grid-column:1/-1"><span>Pega por outra pessoa</span><b>Demanda de ${escH(d.pegaPor.de)}, pega por ${escH(d.pegaPor.nome)} em ${fmtDT(d.pegaPor.em)}${d.status==='concluida'?` — feita e concluída por ${escH(d.pegaPor.nome)}`:''}</b></div>`:''}
             <div><span>Concluída em</span><b>${fmtDT(d.concluidoEm)}</b>${d.concluidoEm&&d.prazo?` <i class="sm ${d.concluidoEm>d.prazo?'red':''}" style="font-style:normal">${d.concluidoEm>d.prazo?'com atraso':'no prazo'}</i>`:''}</div>
             <div><span>Tempo de execução</span><b>${tex!=null?fmtDur(tex):'—'}</b></div>
             <div><span>Tempo total (cadastro até conclusão)</span><b>${d.concluidoEm?fmtDur(d.concluidoEm-d.criadoEm):'—'}</b></div>
@@ -1299,7 +1329,7 @@ PAGES.acompanhamento={ title:'Acompanhamento de demandas', admin:true,
     const atr=ordenar(S.demandas.filter(d=>isAtrasada(d)));
     const sel=f.sel?userById(f.sel):null;
     const ntf=S.notifs.filter(n=>demById(n.demandaId)).sort((a,b)=>b.criadaEm-a.criadaEm).slice(0,25);
-    const tipoN={atribuida:'Nova demanda',transferida:'Transferência',h24:'Prazo (24 h)',h2:'Prazo (2 h)',vencido:'Prazo vencido'};
+    const tipoN={pegada:'Demanda pega',conclpeg:'Concluída por quem pegou',atribuida:'Nova demanda',transferida:'Transferência',h24:'Prazo (24 h)',h2:'Prazo (2 h)',vencido:'Prazo vencido'};
     box.innerHTML=`<section class="card"><div class="card-h"><h3>${ic('users',17)} Demandas por colaborador</h3><span class="ml muted sm">Clique no nome para ver as demandas da pessoa</span></div>${tabelaEquipe(L,f.sel)}</section>
       ${sel?`<section class="card" style="margin-top:16px"><div class="card-h">${avatar(sel,34)}<h3>Demandas de ${escH(sel.nome)}</h3><button class="btn sm ghost ml" data-act="ver-colab" data-uid="">${ic('x',14)} Fechar</button></div>${listaHTML(ordenar(L.filter(d=>ehDe(d,sel.uid))),{resp:true,vazio:'Nenhuma demanda com os filtros atuais.'})}</section>`:''}
       <div style="display:grid;gap:16px;margin-top:16px">
@@ -1387,7 +1417,7 @@ function modalColab(u=null){
 /* ---------- Histórico ---------- */
 PAGES.historico={ title:()=>isAdmin()?'Histórico':'Meu histórico',
   mount(el){ const f=F.hist; this.h=[]; this.carregado=false;
-    const tipos={criada:'Cadastro',atribuida:'Atribuição',transferida:'Transferência',iniciada:'Início',status:'Mudança de situação',andamento:'Andamento',concluida:'Conclusão',prazo:'Alteração de prazo',edicao:'Edição',cancelada:'Cancelamento',reaberta:'Reabertura',vencido:'Prazo vencido'};
+    const tipos={pegada:'Demanda pega por outra pessoa',criada:'Cadastro',atribuida:'Atribuição',transferida:'Transferência',iniciada:'Início',status:'Mudança de situação',andamento:'Andamento',concluida:'Conclusão',prazo:'Alteração de prazo',edicao:'Edição',cancelada:'Cancelamento',reaberta:'Reabertura',vencido:'Prazo vencido'};
     el.innerHTML=`<div class="bhead"><div class="bfilters" id="hfil"><label class="search">${ic('search',15)}<input type="search" data-f="busca" placeholder="Buscar no histórico" value="${escH(f.busca)}"></label><select data-f="tipo">${opts(tipos,f.tipo,'Todos os registros')}</select>
       ${isAdmin()?`<select data-f="colab"><option value="">Todos os colaboradores</option>${S.users.map(u=>`<option value="${u.uid}" ${f.colab===u.uid?'selected':''}>${escH(u.nome)}</option>`).join('')}</select>`:''}
       <select data-f="periodo">${opts({hoje:'Hoje','7d':'Últimos 7 dias',mes:'Este mês',mespassado:'Mês passado',pers:'Personalizado'},f.periodo,'Todo o período')}</select><input type="date" data-f="de" value="${f.de}" class="${f.periodo==='pers'?'':'hidden'}"><input type="date" data-f="ate" value="${f.ate}" class="${f.periodo==='pers'?'':'hidden'}"></div></div><div id="hres"></div>`;
@@ -1445,6 +1475,7 @@ document.addEventListener('click', async e=>{
     case 'cal': { const dd=+t.dataset.d; if(!dd) F.board.calMes=null; else { const b=F.board.calMes?new Date(F.board.calMes):new Date(); b.setDate(1); b.setMonth(b.getMonth()+dd); F.board.calMes=b.getTime(); } desenharQuadro($('#page')); break; }
     case 'nova': { let pre={}; try{ pre=JSON.parse(t.dataset.pre||'{}'); }catch(x){} abrirNovaDemanda(pre); break; }
     case 'iniciar': if(d) await mudarStatus(d,'em_andamento'); break;
+    case 'pegar': await pegarDemanda(t.dataset.pid); break;
     case 'concluir': if(d) await mudarStatus(d,'concluida'); break;
     case 'andamento': if(d) modalAndamento(d); break;
     case 'editar': if(d) modalEditar(d); break;
