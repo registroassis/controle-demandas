@@ -366,6 +366,11 @@ tr.sel td{background:color-mix(in srgb,var(--gold) 14%,var(--surface))!important
 .pessoas{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:10px}
 .pessoa{display:flex;flex-direction:column;align-items:center;gap:8px;padding:14px 8px;border:1px solid var(--border);border-radius:12px;background:var(--surface);cursor:pointer;font-weight:600;font-family:Poppins}
 .pessoa:hover{border-color:var(--gold);background:var(--hover)}.pessoa.on{border-color:var(--gold);box-shadow:0 0 0 3px rgba(211,165,33,.25)}
+.lider-form{border-top:3px solid var(--gold)}
+.lider-equipe{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:10px}
+.lider-p{display:grid;grid-template-columns:auto minmax(0,1fr);grid-template-rows:auto auto;column-gap:10px;align-items:center;text-align:left;border:1px solid var(--border);background:var(--surface-2);border-radius:12px;padding:10px 12px;cursor:pointer;color:var(--text)}
+.lider-p .av{grid-row:1/3}.lider-p:hover{border-color:var(--gold)}.lider-p.tem-atraso{border-left:4px solid var(--red)}
+.lp-n{font-weight:600;font-family:Poppins;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.lp-c{font-size:12px;color:var(--muted)}
 .notice{padding:12px 14px;border-radius:10px;background:color-mix(in srgb,var(--gold) 12%,var(--surface));border:1px solid color-mix(in srgb,var(--gold) 40%,transparent);font-size:13px}
 .hide-md{}
 /* responsive */
@@ -1076,7 +1081,7 @@ function listaHTML(lista, {resp=isAdmin(), vazio='Nenhuma demanda encontrada.'}=
 function ordenar(l){ return l.slice().sort((a,b)=>{ const fa=fim(a)?1:0, fb=fim(b)?1:0; if(fa!==fb) return fa-fb; if(fa) return (b.concluidoEm||0)-(a.concluidoEm||0); const la=isAtrasada(a)?0:1, lb=isAtrasada(b)?0:1; if(la!==lb) return la-lb; return byPrazo(a,b)||URG_ORD[a.urgencia]-URG_ORD[b.urgencia]; }); }
 function contar(lista){ const c={rec:0,nao:0,and:0,conc:0,atr:0}; for(const d of lista){ if(d.status==='cancelada'||!temResp(d)) continue; c.rec++; if(d.status==='nao_iniciada') c.nao++; else if(d.status==='em_andamento') c.and++; else if(d.status==='concluida') c.conc++; if(isAtrasada(d)) c.atr++; } return c; }
 function tabelaEquipe(lista, sel=null){
-  const pessoas=S.users.filter(u=>(u.ativo!==false&&u.recebeDemandas!==false) || lista.some(d=>ehDe(d,u.uid))).sort((a,b)=>ordemEquipe(a)-ordemEquipe(b)||a.nome.localeCompare(b.nome));
+  const pessoas=S.users.filter(u=>!ehMax(u) && ((u.ativo!==false&&u.recebeDemandas!==false) || lista.some(d=>ehDe(d,u.uid)))).sort((a,b)=>ordemEquipe(a)-ordemEquipe(b)||a.nome.localeCompare(b.nome));
   const tot=contar(lista);
   return `<table class="tbl"><colgroup><col style="width:30%"><col><col><col><col><col></colgroup>
     <thead><tr><th>Colaborador</th><th class="n">Recebidas</th><th class="n">Não iniciadas</th><th class="n">Em andamento</th><th class="n">Concluídas</th><th class="n">Em atraso</th></tr></thead>
@@ -1094,8 +1099,10 @@ const PAGES={};
 
 /* ---------- Painel inicial ---------- */
 PAGES.painel={ title:'Painel inicial',
-  mount(el){ this.update(el); },
+  mount(el){ this.lider=null; this.update(el); },
   update(el){
+    if(S.ready.dem && ehMax(S.me)) return this.painelLider(el);
+    this.lider=null;
     if(!S.ready.dem){ el.innerHTML='<div class="empty">Carregando…</div>'; return; }
     if(!S.me?.uid){ el.innerHTML=`<div class="empty card">Escolha o seu nome para ver as suas demandas.<br><br><button class="btn primary" data-act="trocar-eu">Escolher meu nome</button></div>`; return; }
     const L=visiveis(); const minhas=L;
@@ -1129,6 +1136,61 @@ PAGES.painel={ title:'Painel inicial',
         <section class="card catbox" style="--cc:var(--gold)"><div class="card-h"><h3 style="color:inherit">${catTag('vinculos')}</h3><a class="ml sm" href="#/tarefas?view=status&cat=vinculos">Abrir quadro</a></div><div class="row"><div><b>${cv.ab}</b><span class="muted sm">em aberto</span></div><div><b class="${cv.at?'red':''}">${cv.at}</b><span class="muted sm">em atraso</span></div><div><b>${cv.co}</b><span class="muted sm">concluídas</span></div></div></section>
       </div>`;
   }};
+
+/* ---------- Painel do líder (perfil máximo) ---------- */
+PAGES.painel.painelLider=function(el){
+  if(this.lider!==S.me.uid){
+    this.lider=S.me.uid;
+    el.innerHTML=`<div class="hello"><div><h2>Olá, ${escH(firstName(S.me.nome))}</h2><p class="muted" id="ld-data"></p></div><a class="btn" href="#/adicionar">${ic('plus',16)} Cadastro completo</a></div>
+      <section class="card lider-form"><div class="card-h"><h3>${ic('swap',18)} Passar demanda rápida</h3><span class="ml muted sm">Escreva, marque para quem e envie. O resto é opcional.</span></div>
+        <form id="fq" novalidate class="fgrid">
+          <label class="f full"><span>O que precisa ser feito? *</span><input name="titulo" maxlength="140" placeholder="Ex.: Conferir a matrícula 12.345"></label>
+          <div class="f full"><span>Para quem *</span><div class="seg resp-box">${respChips([])}</div></div>
+          <div class="f"><span>Categoria</span><div class="seg">${Object.entries(CAT).map(([k,v])=>`<label class="seg-o"><input type="radio" name="categoria" value="${k}" ${k==='cartorio'?'checked':''}><span>${v}</span></label>`).join('')}</div></div>
+          <div class="f"><span>Urgência</span><div class="seg">${Object.entries(URG).map(([k,v])=>`<label class="seg-o urg-${k}"><input type="radio" name="urgencia" value="${k}"><span>${v}</span></label>`).join('')}</div></div>
+          <div class="f"><span>Prazo</span><input type="datetime-local" name="prazo"><div class="quick"><button type="button" data-prazo="hoje17">Hoje 17h</button><button type="button" data-prazo="amanha17">Amanhã 17h</button><button type="button" data-prazo="d2">Em 2 dias úteis</button><button type="button" data-prazo="d5">Em 1 semana</button></div></div>
+          <label class="f"><span>Detalhes</span><textarea name="descricao" rows="2" placeholder="Opcional"></textarea></label>
+          <div class="full" style="display:flex;justify-content:flex-end"><button class="btn gold lg" type="submit">${ic('check',17)} Enviar demanda</button></div>
+        </form></section>
+      <div id="ld-res"></div>`;
+    const f=$('#fq',el); bindForm(f);
+    f.addEventListener('submit',async e=>{ e.preventDefault(); const g=n=>(f.querySelector(`[name="${n}"]`)?.value||'').trim();
+      const resp=$$('input[name=resp]:checked',f).map(x=>x.value); const titulo=g('titulo'); const cat=f.querySelector('input[name=categoria]:checked')?.value||'';
+      if(!titulo) return toast('Escreva o que precisa ser feito.','err');
+      if(!resp.length) return toast('Marque para quem é a demanda.','err');
+      if(cat==='vinculos' && resp.some(u=>!temAcessoVin(userById(u)))) return toast(`Demandas do ${CAT.vinculos} só podem ser para ${ACESSO_VINICIUS.filter(n=>!PERFIL_MAX.includes(n)).join(' ou ')}.`,'err');
+      const prazo=fromLocalInput(g('prazo')); if(prazo && prazo<=Date.now()) return toast('Esse prazo já passou.','err');
+      const bt=f.querySelector('[type=submit]'); bt.disabled=true;
+      try{ const d=await criarDemanda({titulo, descricao:g('descricao'), categoria:cat, urgencia:f.querySelector('input[name=urgencia]:checked')?.value||'', solicitante:S.me.nome, inicio:Date.now(), prazo, observacoes:'', responsaveis:resp});
+        toast(`✓ Demanda enviada para ${nomesResp(d)}.`,'ok'); f.reset(); const c0=f.querySelector('input[name=categoria][value=cartorio]'); c0.checked=true; c0.dispatchEvent(new Event('change',{bubbles:true})); $('[name=titulo]',f).focus(); }
+      catch(err){ toast(msgErro(err),'err'); } finally{ bt.disabled=false; } });
+  }
+  const box=$('#ld-res',el); if(!box) return;
+  const dt=new Date().toLocaleDateString('pt-BR',{weekday:'long',day:'numeric',month:'long',year:'numeric'}); $('#ld-data',el).textContent=dt.charAt(0).toUpperCase()+dt.slice(1)+' · Painel do líder';
+  const rb=$('.resp-box',el); if(rb){ const sel=$$('input[name=resp]:checked',rb).map(x=>x.value); const h=respChips(sel); if(rb.dataset.h!==h){ rb.innerHTML=h; rb.dataset.h=h; rb.closest('form').querySelector('input[name=categoria]:checked')?.dispatchEvent(new Event('change',{bubbles:true})); } }
+  const L=visiveis(); const minhas=L.filter(d=>d.criadoPorUid===S.me.uid||norm(d.solicitante)===norm(S.me.nome));
+  const ab=L.filter(d=>temResp(d)&&!fim(d)); const atr=ordenar(ab.filter(d=>isAtrasada(d)));
+  const hj=sod(S.now); const concHoje=L.filter(d=>d.concluidoEm>=hj).length;
+  const recentes=L.filter(d=>d.status==='concluida'&&d.concluidoEm>=S.now-7*D).sort((a,b)=>b.concluidoEm-a.concluidoEm);
+  const fila=L.filter(d=>!temResp(d));
+  const k=(l,v,cor,href,x='')=>`<a class="kpi" style="--kc:${cor}" href="${href}"><div class="k-l">${l}</div><div class="k-v">${v}</div><div class="k-x">${x}</div></a>`;
+  const pessoas=colaboradoresAtivos().map(u=>{ const m=ab.filter(d=>ehDe(d,u.uid)); return {u,ab:m.length,and:m.filter(d=>d.status==='em_andamento').length,atr:m.filter(d=>isAtrasada(d)).length}; });
+  box.innerHTML=`<div class="kpis" style="margin-top:16px">
+      ${k('Demandas enviadas por você',minhas.length,'#152A50','#/tarefas?view=lista','no total')}
+      ${k('Em aberto na equipe',ab.length,'#8C8F96','#/tarefas?view=lista&status=abertas')}
+      ${k('Em andamento',ab.filter(d=>d.status==='em_andamento').length,'#D9A31F','#/tarefas?view=lista&status=em_andamento')}
+      ${k('Em atraso',atr.length,'#E0493D','#/tarefas?view=lista&status=atrasada',atr.length?'precisam de atenção':'nenhuma')}
+      ${k('Concluídas hoje',concHoje,'#2F9E5F','#/tarefas?view=lista&status=concluida')}
+      ${fila.length?k('A distribuir',fila.length,'#D3A521','#/distribuir','sem responsável'):''}
+    </div>
+    <section class="card" style="margin-top:16px"><div class="card-h"><h3>${ic('users',17)} Equipe agora</h3><span class="ml muted sm">Clique em uma pessoa para ver as demandas dela</span></div>
+      <div class="lider-equipe">${pessoas.map(p=>`<button class="lider-p ${p.atr?'tem-atraso':''}" data-act="ver-colab" data-uid="${p.u.uid}">${avatar(p.u,34)}<span class="lp-n">${escH(p.u.nome)}</span><span class="lp-c"><b>${p.ab}</b> em aberto${p.and?` · ${p.and} fazendo`:''}${p.atr?` · <b class="red">${p.atr} atrasada(s)</b>`:''}</span></button>`).join('')}</div></section>
+    <div class="grid2">
+      <section class="card"><div class="card-h"><h3><span class="red">${ic('alert',17)}</span> Em atraso</h3><a class="ml sm" href="#/tarefas?view=lista&status=atrasada">Ver todas</a></div>${miniLista(atr.slice(0,8),'Nenhuma demanda em atraso.')}</section>
+      <section class="card"><div class="card-h"><h3><span style="color:var(--green)">${ic('check',17)}</span> Concluídas nos últimos 7 dias</h3><span class="ml muted sm">${recentes.length}</span></div>
+        ${recentes.length?`<div class="mini">${recentes.slice(0,10).map(d=>`<div class="mini-i" data-act="abrir" data-id="${d.id}"><div style="min-width:0"><div class="mini-t">${escH(d.titulo)}</div><div class="mini-s">${d.pegaPor?`<span class="tag t-blue">Feita por ${escH(firstName(d.pegaPor.nome))} (pegou de ${escH(d.pegaPor.de)})</span>`:`<span>Feita por ${escH(nomesResp(d))}</span>`}</div></div><div class="mini-r"><div>${fmtCurto(d.concluidoEm)}</div><div class="${d.prazo&&d.concluidoEm>d.prazo?'red':''}">${!d.prazo?'':d.concluidoEm>d.prazo?'com atraso':'no prazo'}</div></div></div>`).join('')}</div>`:'<div class="empty">Nenhuma demanda concluída nos últimos 7 dias.</div>'}</section>
+    </div>`;
+};
 
 /* ---------- Adicionar demanda ---------- */
 PAGES.adicionar={ title:'Adicionar demanda', admin:true,
@@ -1350,7 +1412,7 @@ PAGES.relatorios={ title:'Relatórios', admin:true,
   dados(){ const f=F.rel; const rg=rangeFrom(f)||[-Infinity,Infinity]; const em=v=>v>=rg[0]&&v<rg[1];
     const base=S.demandas.filter(d=>d.status!=='cancelada'&&(!f.cat||d.categoria===f.cat));
     const linha=l=>{ const rec=l.filter(d=>temResp(d)&&em(d.atribuidoEm||d.criadoEm)); const conc=l.filter(d=>d.status==='concluida'&&em(d.concluidoEm)); const np=conc.filter(d=>!d.prazo||d.concluidoEm<=d.prazo).length; const tm=conc.length?conc.reduce((s,d)=>s+(tempoExec(d)||0),0)/conc.length:null; return {rec:rec.length,conc:conc.length,np,ca:conc.length-np,pct:conc.length?Math.round(np/conc.length*100):null,tm,ab:l.filter(d=>temResp(d)&&!fim(d)).length,atr:l.filter(d=>isAtrasada(d)).length}; };
-    const pessoas=S.users.filter(u=>u.ativo!==false||base.some(d=>ehDe(d,u.uid))).sort((a,b)=>ordemEquipe(a)-ordemEquipe(b));
+    const pessoas=S.users.filter(u=>!ehMax(u) && (u.ativo!==false||base.some(d=>ehDe(d,u.uid)))).sort((a,b)=>ordemEquipe(a)-ordemEquipe(b));
     return {geral:linha(base), criadas:base.filter(d=>em(d.criadoEm)).length, porPessoa:pessoas.map(u=>({u,...linha(base.filter(d=>ehDe(d,u.uid)))})), porCat:Object.keys(CAT).map(k=>({k,...linha(base.filter(d=>d.categoria===k))})), porUrg:Object.keys(URG).map(k=>({k,...linha(base.filter(d=>d.urgencia===k))}))}; },
   update(el){ const box=$('#rres',el); if(!box) return; const r=this.dados(); const g=r.geral;
     const kp=(l,v,c,x='')=>`<div class="kpi" style="--kc:${c}"><div class="k-l">${l}</div><div class="k-v">${v}</div><div class="k-x">${x}</div></div>`;
