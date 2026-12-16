@@ -2,7 +2,15 @@
 <html lang="pt-BR">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#152A50">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Demandas">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <title>Controle de Demandas | Registro de Assis</title>
 <meta name="claude:search" content="Sistema de controle de demandas e tarefas de uma equipe de cartório, sem login: cada pessoa escolhe o próprio nome. Quadro estilo Notion com colunas por status, prioridade, categoria, calendário e responsável, e cartões arrastáveis para distribuir tarefas. Inclui painel de acompanhamento da equipe, alertas de prazo, histórico e relatórios, em azul-marinho e dourado.">
 
@@ -373,6 +381,17 @@ tr.sel td{background:color-mix(in srgb,var(--gold) 14%,var(--surface))!important
 .lp-n{font-weight:600;font-family:Poppins;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.lp-c{font-size:12px;color:var(--muted)}
 .notice{padding:12px 14px;border-radius:10px;background:color-mix(in srgb,var(--gold) 12%,var(--surface));border:1px solid color-mix(in srgb,var(--gold) 40%,transparent);font-size:13px}
 .hide-md{}
+.btn-instalar{width:100%;margin-top:6px;display:flex;align-items:center;justify-content:center;gap:6px;background:var(--gold);color:var(--navy);border:0;padding:8px;border-radius:8px;cursor:pointer;font-weight:600;font-size:12.5px}
+.passos{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:8px}
+.cm-list{display:flex;flex-direction:column;gap:10px;margin:6px 0 12px}
+.cm{display:grid;grid-template-columns:auto minmax(0,1fr);gap:10px}
+.cm-b{background:var(--surface-2);border:1px solid var(--border);border-radius:4px 12px 12px 12px;padding:8px 12px}
+.cm.meu .cm-b{background:color-mix(in srgb,var(--gold) 14%,var(--surface));border-color:color-mix(in srgb,var(--gold) 40%,transparent)}
+.cm-h{font-size:12px;color:var(--muted)}.cm-h b{color:var(--text)}
+.cm-t{white-space:pre-wrap;overflow-wrap:anywhere;margin-top:2px}
+.cm-form{display:flex;gap:8px;align-items:flex-end}.cm-form textarea{flex:1}
+.resumo{border-top:3px solid var(--navy)}
+.resumo ul{margin:6px 0 0;padding-left:18px;display:flex;flex-direction:column;gap:4px}
 .sm-t{display:none}.filt-tg{display:none}.touch-only{display:none}.bnav{display:none}
 .k-acts{gap:6px;flex-wrap:wrap}
 @media (hover:none){.touch-only{display:flex}}
@@ -606,6 +625,7 @@ class LocalStore {
   subHistAll(cb){ return this._watch(()=>{ const out=[]; for(const h of Object.values(this.d.historico)) for(const [id,e] of Object.entries(h)) out.push({id,...e}); cb(out); }); }
   subNotifs(me,cb){ return this._watch(()=>cb(Object.entries(this.d.notificacoes).map(([id,n])=>({id,...n})))); }
   async addNotifIfAbsent(id,data){ if(this.d.notificacoes[id]) return false; this.d.notificacoes[id]={...data}; this._save(); return true; }
+  async addComentario(id,c){ const d=this.d.demandas[id]; (d.comentarios=d.comentarios||[]).push({...c}); d.atualizadoEm=Date.now(); this._save(); }
   async markRead(id){ const n=this.d.notificacoes[id]; if(n && !n.lida){ n.lida=true; n.lidaEm=Date.now(); this._save(); } }
   reset(){ try{ localStorage.removeItem(this.K); localStorage.removeItem('rda_eu'); }catch(e){} location.hash=''; location.reload(); }
 }
@@ -642,6 +662,7 @@ class FirebaseStore {
     const q = F.query(c, F.orderBy('criadaEm','desc'), F.limit(500));
     return F.onSnapshot(q, qs=>cb(this._docs(qs)), e=>this._err(e)); }
   async addNotifIfAbsent(id,data){ const {F}=this; const r=F.doc(this.db,C_NTF,id); const s=await F.getDoc(r); if(s.exists()) return false; await F.setDoc(r,data); return true; }
+  async addComentario(id,c){ await this.F.updateDoc(this.F.doc(this.db,C_DEM,id),{comentarios:this.F.arrayUnion(c), atualizadoEm:Date.now()}); }
   async markRead(id){ await this.F.updateDoc(this.F.doc(this.db,C_NTF,id),{lida:true,lidaEm:Date.now()}); }
 }
 
@@ -721,6 +742,21 @@ function confirmar(titulo, texto, ok='Confirmar', cls='primary'){
 function applyTheme(t){ if(!t){ try{ t=localStorage.getItem('rda_tema'); }catch(e){} } if(!t) t = matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'; document.documentElement.dataset.theme=t; }
 function toggleTheme(){ const t=document.documentElement.dataset.theme==='dark'?'light':'dark'; try{ localStorage.setItem('rda_tema',t); }catch(e){} applyTheme(t); const b=$('[data-act=tema]'); if(b) b.innerHTML=`${ic(t==='dark'?'sun':'moon',15)} Tema`; }
 
+/* ======================= App instalável (PWA) ======================= */
+let pedidoInstalacao=null;
+window.addEventListener('beforeinstallprompt',e=>{ e.preventDefault(); pedidoInstalacao=e; });
+window.addEventListener('appinstalled',()=>{ pedidoInstalacao=null; $$('[data-act=instalar]').forEach(b=>b.hidden=true); toast('✓ App instalado! Agora ele abre pelo ícone "Demandas".','ok'); });
+function appInstalado(){ return matchMedia('(display-mode: standalone)').matches || navigator.standalone===true; }
+async function instalarApp(){
+  if(pedidoInstalacao){ pedidoInstalacao.prompt(); const r=await pedidoInstalacao.userChoice; pedidoInstalacao=null; if(r.outcome!=='accepted') toast('Instalação cancelada.'); return; }
+  const ios=/iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform==='MacIntel' && navigator.maxTouchPoints>1);
+  const corpo = ios
+    ? `<p style="margin-top:0">No iPhone, o app é instalado pelo <b>Safari</b>:</p><ol class="passos"><li>Abra este site no <b>Safari</b> (no Chrome do iPhone não aparece a opção).</li><li>Toque no botão <b>Compartilhar</b> (o quadrado com a seta para cima, embaixo da tela).</li><li>Role e toque em <b>Adicionar à Tela de Início</b>.</li><li>Toque em <b>Adicionar</b>. O ícone <b>Demandas</b> aparece na tela do celular.</li></ol>`
+    : `<p style="margin-top:0">No Android, pelo <b>Chrome</b>:</p><ol class="passos"><li>Toque nos <b>três pontinhos</b> no canto de cima do Chrome.</li><li>Toque em <b>Instalar app</b> ou <b>Adicionar à tela inicial</b>.</li><li>Confirme em <b>Instalar</b>. O ícone <b>Demandas</b> aparece na tela do celular.</li></ol><p class="muted sm">No computador, o Chrome mostra um ícone de instalar no fim da barra de endereço.</p>`;
+  modal({titulo:'Instalar o app no celular', corpo:corpo+'<p class="muted sm" style="margin-bottom:0">Depois de instalado, o sistema abre em tela cheia pelo ícone, como um aplicativo, e continua sempre atualizado.</p>', largura:480, botoes:[{label:'Entendi',cls:'primary'}]});
+}
+if('serviceWorker' in navigator && location.protocol==='https:') navigator.serviceWorker.register('sw.js').catch(()=>{});
+
 /* ======================= Inicialização e autenticação ======================= */
 async function boot(){
   applyTheme();
@@ -764,6 +800,7 @@ function renderShell(){
       <div class="side-foot">
         <a href="#" class="me" id="mebox" data-act="trocar-eu"></a>
         <div class="side-actions"><button data-act="tema">${ic(tema==='dark'?'sun':'moon',15)} Tema</button><button data-act="ir-conta">${ic('bell',15)} Avisos</button></div>
+        <button class="btn-instalar" data-act="instalar" ${appInstalado()?'hidden':''}>${ic('download',15)} Instalar app no celular</button>
       </div>
     </aside>
     <div class="main">
@@ -830,7 +867,8 @@ function montarAviso(d, tipo, extra={}){
     h2:['ALERTA DE PRAZO','Você possui uma demanda próxima do vencimento (menos de 2 horas).'],
     vencido:['PRAZO VENCIDO','O prazo da sua demanda venceu e ela ainda não foi concluída.'],
     pegada:['SUA DEMANDA FOI PEGA',`${extra.por||'Outra pessoa'} pegou esta demanda para fazer.`],
-    conclpeg:['DEMANDA CONCLUÍDA POR QUEM PEGOU',`A demanda de ${extra.de||'—'} foi feita e concluída por ${extra.por||'—'}.`]
+    conclpeg:['DEMANDA CONCLUÍDA POR QUEM PEGOU',`A demanda de ${extra.de||'—'} foi feita e concluída por ${extra.por||'—'}.`],
+    comentario:['NOVO COMENTÁRIO',`${extra.por||'Alguém'} comentou: "${extra.texto||''}"`]
   }[tipo];
   const linhas=[`Tarefa: ${d.titulo}.`,`Criada por: ${d.solicitante}.`,`Prazo final: ${fmtPrazo(d.prazo)}.`,`Situação: ${STATUS[d.status]}${isAtrasada(d,Date.now())?' (em atraso)':''}.`];
   if((tipo==='atribuida'||tipo==='transferida') && URG[d.urgencia]) linhas.splice(2,0,`Urgência: ${URG[d.urgencia]}.`);
@@ -875,6 +913,16 @@ async function definirResponsaveis(d, novos){
   for(const u of add) await notificar(u,nd,tipo,{de:rem.length?N(rem):''});
   toast(`✓ ${txt.replace(` por ${quem()}`,'')}`,'ok');
   S.flash={uid:add[0]||null, id:d.id, until:Date.now()+1800}; scheduleRefresh();
+}
+async function comentar(d, texto){
+  texto=String(texto||'').trim(); if(!texto) return false;
+  if(!S.me?.uid){ toast('Escolha o seu nome antes de comentar.','err'); escolherPessoa(); return false; }
+  const c={id:rid(), porUid:S.me.uid, porNome:S.me.nome, texto:texto.slice(0,2000), em:Date.now()};
+  await store.addComentario(d.id,c);
+  const avisar=new Set([...rs(d), d.criadoPorUid].filter(Boolean)); S.users.filter(u=>norm(u.nome)===norm(d.solicitante)).forEach(u=>avisar.add(u.uid)); avisar.delete(S.me.uid);
+  const curto=texto.length>120?texto.slice(0,120)+'…':texto;
+  for(const u of avisar) await notificar(u,d,'comentario',{por:S.me.nome,texto:curto});
+  return true;
 }
 function podePegar(d){ const me=S.me; if(!me?.uid || ehMax(me)) return false; if(!temResp(d)||fim(d)||ehDe(d,me.uid)) return false; if(d.categoria==='vinculos' && !temAcessoVin(me)) return false; return true; }
 async function pegarDemanda(id){
@@ -945,7 +993,29 @@ async function soltar(id, drop, deUid=null){
 /* ======================= Alertas automáticos ======================= */
 const tentados=new Set(); let verifTimer=null;
 function agendarVerificacao(){ clearTimeout(verifTimer); verifTimer=setTimeout(verificarPrazos,1500); }
+function resumoDoDia(lista=S.todas){
+  const hoje=sod(S.now), ontem=hoje-D; const ab=lista.filter(d=>temResp(d)&&!fim(d)&&d.status!=='cancelada');
+  const concOntem=lista.filter(d=>d.status==='concluida'&&d.concluidoEm>=ontem&&d.concluidoEm<hoje);
+  const atr=ab.filter(d=>isAtrasada(d,Date.now())).sort(byPrazo);
+  const venceHoje=ab.filter(d=>d.prazo&&d.prazo>=Date.now()&&d.prazo<hoje+D);
+  const carga=colaboradoresAtivos().map(u=>({u,n:ab.filter(d=>ehDe(d,u.uid)).length,a:atr.filter(d=>ehDe(d,u.uid)).length})).sort((a,b)=>b.n-a.n||b.a-a.a);
+  return {concOntem,atr,venceHoje,carga,ab};
+}
+function textoResumo(r){
+  const top=r.carga.filter(c=>c.n>0).slice(0,3).map(c=>`${c.u.nome} (${c.n} em aberto${c.a?`, ${c.a} atrasada(s)`:''})`);
+  return [`Concluídas ontem: ${r.concOntem.length}.`,`Em atraso agora: ${r.atr.length}${r.atr.length?' — '+r.atr.slice(0,3).map(d=>d.titulo).join('; ')+(r.atr.length>3?'…':''):''}.`,`Vencem hoje: ${r.venceHoje.length}.`,`Em aberto na equipe: ${r.ab.length}.`,`Mais sobrecarregados: ${top.length?top.join(', '):'ninguém com demanda em aberto'}.`].join('\n');
+}
+async function gerarResumoDiario(){
+  const n=new Date(); if(n.getDay()===0||n.getDay()===6||n.getHours()<8) return;
+  const dia=`${n.getFullYear()}${pad(n.getMonth()+1)}${pad(n.getDate())}`;
+  for(const u of S.users.filter(x=>ehMax(x)&&x.ativo!==false)){
+    const id=`resumo_${u.uid}_${dia}`; if(tentados.has(id)) continue; tentados.add(id);
+    try{ await store.addNotifIfAbsent(id,{paraUid:u.uid, paraNome:u.nome, demandaId:null, demandaTitulo:'Resumo do dia', tipo:'resumo', titulo:'RESUMO DO DIA', mensagem:`Bom dia! Como está a equipe hoje (${n.toLocaleDateString('pt-BR')}):\n\n`+textoResumo(resumoDoDia()), lida:false, criadaEm:Date.now(), prazo:null}); }
+    catch(e){ tentados.delete(id); }
+  }
+}
 async function verificarPrazos(){
+  if(S.ready.dem&&S.ready.users) gerarResumoDiario();
   if(!S.me||!S.ready.dem||!S.ready.users) return; const now=Date.now();
   for(const d of S.todas){
     if(!temResp(d)||fim(d)||!d.prazo) continue;
@@ -973,7 +1043,7 @@ function renderBell(){
   const p=$('#bellpop'); if(!p) return; const l=meusAvisos().slice(0,40);
   const permit = ('Notification' in window) ? Notification.permission : 'unsupported';
   p.innerHTML=`<div class="bell-h"><h4>Notificações</h4>${l.some(n=>!n.lida)?'<button class="btn ghost sm ml" data-act="ler-todas">Marcar todas como lidas</button>':''}</div>
-    <div class="bell-l">${l.length?l.map(n=>`<div class="ntf ${n.lida?'':'unread'}" data-act="abrir-ntf" data-id="${escH(n.id)}"><span class="dt"></span><div><div class="ntf-t ${n.tipo==='vencido'?'t-venc':(n.tipo==='h2'||n.tipo==='h24')?'t-prazo':''}">${escH(n.titulo)}</div><div class="ntf-m">${escH(n.mensagem.split('\n').slice(2).join('\n'))}</div><div class="ntf-d">${fmtDT(n.criadaEm)}</div></div></div>`).join(''):'<div class="empty">Você não tem notificações.</div>'}</div>
+    <div class="bell-l">${l.length?l.map(n=>`<div class="ntf ${n.lida?'':'unread'}" data-act="abrir-ntf" data-id="${escH(n.id)}"><span class="dt"></span><div><div class="ntf-t ${n.tipo==='vencido'?'t-venc':(n.tipo==='h2'||n.tipo==='h24')?'t-prazo':''}">${escH(n.titulo)}</div><div class="ntf-m">${escH(['comentario','resumo'].includes(n.tipo)?n.mensagem:n.mensagem.split('\n').slice(2).join('\n'))}</div><div class="ntf-d">${fmtDT(n.criadaEm)}</div></div></div>`).join(''):'<div class="empty">Você não tem notificações.</div>'}</div>
     ${permit==='default'?`<div class="bell-f"><button class="btn sm" data-act="perm-ntf">${ic('bell',14)} Ativar avisos no computador</button></div>`:''}`;
 }
 function fecharSino(){ bellOpen=false; const p=$('#bellpop'); if(p) p.hidden=true; }
@@ -1081,7 +1151,7 @@ function cardHTML(d, o={}){
   const fl = S.flash && S.flash.id===d.id && S.flash.until>Date.now();
   return `<div class="kcard cat-${d.categoria} ${late?'late':''} ${fl?'flash':''}" ${pode?'draggable="true"':''} data-drag="${d.id}" data-act="abrir" data-id="${d.id}">
     <div class="k-t">${escH(d.titulo)}</div>
-    <div class="k-tags">${catTag(d.categoria)}${o.semUrg?'':urgTag(d.urgencia)}${d.pegaPor?`<span class="tag t-blue">${ic('swap',11)}Pega por ${escH(firstName(d.pegaPor.nome))}</span>`:''}${o.comStatus?stTag(d):(late?`<span class="tag t-red">${ic('alert',11)}Em atraso · ${STATUS[d.status]}</span>`:'')}</div>
+    <div class="k-tags">${catTag(d.categoria)}${o.semUrg?'':urgTag(d.urgencia)}${d.comentarios?.length?`<span class="tag t-gray" title="Comentários">${ic('note',11)}${d.comentarios.length}</span>`:''}${d.pegaPor?`<span class="tag t-blue">${ic('swap',11)}Pega por ${escH(firstName(d.pegaPor.nome))}</span>`:''}${o.comStatus?stTag(d):(late?`<span class="tag t-red">${ic('alert',11)}Em atraso · ${STATUS[d.status]}</span>`:'')}</div>
     ${d.prazo?`<div class="k-meta"><span class="${rp.c}">${ic('cal',13)} ${fmtCurto(d.prazo)}</span>${d.status!=='concluida'&&rp.c?`<span class="${rp.c}">${escH(rp.t)}</span>`:''}</div>`:''}
     ${o.semResp?'':`<div class="k-p">${temResp(d)?respHTML(d,18):'<span>Sem responsável</span>'}</div>`}
     ${o.semResp&&rs(d).length>1?`<div class="k-p"><span>Com: ${escH(nomesResp(d))}</span></div>`:''}
@@ -1214,7 +1284,11 @@ PAGES.painel.painelLider=function(el){
   const fila=L.filter(d=>!temResp(d));
   const k=(l,v,cor,href,x='')=>`<a class="kpi" style="--kc:${cor}" href="${href}"><div class="k-l">${l}</div><div class="k-v">${v}</div><div class="k-x">${x}</div></a>`;
   const pessoas=colaboradoresAtivos().map(u=>{ const m=ab.filter(d=>ehDe(d,u.uid)); return {u,ab:m.length,and:m.filter(d=>d.status==='em_andamento').length,atr:m.filter(d=>isAtrasada(d)).length}; });
-  box.innerHTML=`<div class="kpis" style="margin-top:16px">
+  const rz=resumoDoDia(L); const topC=rz.carga.filter(c=>c.n>0).slice(0,3);
+  box.innerHTML=`<section class="card resumo" style="margin-top:16px"><div class="card-h"><h3>${ic('file',17)} Resumo de hoje</h3><span class="ml muted sm">Também chega no sino todo dia útil às 8h</span></div>
+      <ul><li><b>${rz.concOntem.length}</b> concluída(s) ontem</li><li><b class="${rz.atr.length?'red':''}">${rz.atr.length}</b> em atraso agora${rz.atr.length?` — ${rz.atr.slice(0,3).map(d=>`<a href="#/demanda/${d.id}">${escH(d.titulo)}</a>`).join(', ')}`:''}</li><li><b>${rz.venceHoje.length}</b> vence(m) hoje</li>
+      <li>Mais sobrecarregados: ${topC.length?topC.map(c=>`<b>${escH(c.u.nome)}</b> (${c.n} em aberto${c.a?`, <span class="red">${c.a} atrasada(s)</span>`:''})`).join(', '):'ninguém com demanda em aberto'}</li></ul></section>
+    <div class="kpis" style="margin-top:16px">
       ${k('Demandas enviadas por você',minhas.length,'#152A50','#/tarefas?view=lista','no total')}
       ${k('Em aberto na equipe',ab.length,'#8C8F96','#/tarefas?view=lista&status=abertas')}
       ${k('Em andamento',ab.filter(d=>d.status==='em_andamento').length,'#D9A31F','#/tarefas?view=lista&status=em_andamento')}
@@ -1349,10 +1423,11 @@ PAGES.tarefas={ title:()=>isAdmin()?'Ver tarefas':'Minhas tarefas', mount(el,ctx
 PAGES.distribuir={ title:'Distribuir demandas', admin:true, mount(el,ctx){ montarQuadro(el,ctx,'distribuir'); }, update(el){ desenharQuadro(el); } };
 
 /* ---------- Detalhes da demanda ---------- */
-const TL_ICON={pegada:['swap','b'],criada:['plus','b'],atribuida:['user','b'],transferida:['swap','y'],iniciada:['play','y'],status:['flag','y'],andamento:['note',''],concluida:['check','g'],prazo:['cal','y'],edicao:['edit',''],cancelada:['ban','r'],reaberta:['undo','b'],vencido:['alert','r']};
+const TL_ICON={comentario:['note',''],pegada:['swap','b'],criada:['plus','b'],atribuida:['user','b'],transferida:['swap','y'],iniciada:['play','y'],status:['flag','y'],andamento:['note',''],concluida:['check','g'],prazo:['cal','y'],edicao:['edit',''],cancelada:['ban','r'],reaberta:['undo','b'],vencido:['alert','r']};
 PAGES.demanda={ title:'Detalhes da demanda',
   mount(el,ctx){ this.h=[]; this.id=ctx.param; pageCleanup=store.subHist(ctx.param,h=>{ this.h=h; this.update(el,ctx); }); this.update(el,ctx); },
   update(el,ctx){
+    const rasc=$('#cm-txt',el)?.value||''; const focado=document.activeElement?.id==='cm-txt';
     const d=demById(ctx.param);
     if(!d){ el.innerHTML=S.ready.dem?`<div class="empty card">Demanda não encontrada ou você não tem acesso a ela.<br><br><a href="#/tarefas">Voltar para as tarefas</a></div>`:'<div class="empty">Carregando…</div>'; return; }
     const resp=temResp(d); const rp=relPrazo(d);
@@ -1387,6 +1462,9 @@ PAGES.demanda={ title:'Detalhes da demanda',
           ${d.descricao?`<div class="lbl">Descrição</div><div class="desc">${escH(d.descricao)}</div>`:''}
           ${d.observacoes?`<div class="lbl">Observações</div><div class="desc">${escH(d.observacoes)}</div>`:''}
           ${d.andamento?`<div class="lbl">Último andamento</div><div class="desc">${escH(d.andamento.texto)}<div class="muted sm" style="margin-top:6px">${escH(d.andamento.porNome)} · ${fmtDT(d.andamento.em)}</div></div>`:''}
+          <div class="lbl">Comentários ${d.comentarios?.length?`(${d.comentarios.length})`:''}</div>
+          ${d.comentarios?.length?`<div class="cm-list">${d.comentarios.slice().sort((a,b)=>a.em-b.em).map(c=>`<div class="cm ${c.porUid===S.me?.uid?'meu':''}">${avatar(userById(c.porUid)||{nome:c.porNome},30)}<div class="cm-b"><div class="cm-h"><b>${escH(c.porNome)}</b> · ${fmtDT(c.em)}</div><div class="cm-t">${escH(c.texto)}</div></div></div>`).join('')}</div>`:'<p class="muted sm" style="margin:6px 0 10px">Nenhum comentário ainda. Use para tirar dúvidas com quem criou a demanda.</p>'}
+          <form class="cm-form" id="cm-form"><textarea id="cm-txt" rows="2" maxlength="2000" placeholder="Escreva um comentário ou dúvida…"></textarea><button class="btn primary" type="submit">${ic('note',15)} Enviar</button></form>
           ${d.status==='cancelada'?`<div class="lbl">Cancelamento</div><div class="desc">${escH(d.motivoCancelamento||'—')}<div class="muted sm" style="margin-top:6px">${fmtDT(d.canceladoEm)}</div></div>`:''}
         </section>
         <section class="card"><div class="card-h"><h3>${ic('clock',17)} Linha do tempo</h3><span class="ml muted sm">${h.length} registro(s)</span></div>
@@ -1394,6 +1472,12 @@ PAGES.demanda={ title:'Detalhes da demanda',
           <p class="muted sm" style="margin:0">O histórico é permanente: não é apagado quando a demanda é editada ou transferida.</p>
         </section>
       </div>`;
+    const ta=$('#cm-txt',el); if(ta){ ta.value=rasc; if(focado){ ta.focus(); ta.setSelectionRange(rasc.length,rasc.length); }
+      ta.addEventListener('keydown',e=>{ if(e.key==='Enter'&&(e.ctrlKey||e.metaKey)){ e.preventDefault(); $('#cm-form',el).requestSubmit(); } });
+      $('#cm-form',el).addEventListener('submit',async e=>{ e.preventDefault(); const bt=e.target.querySelector('button'); bt.disabled=true;
+        const txt=ta.value; if(!txt.trim()){ bt.disabled=false; return; } ta.value='';
+        try{ if(await comentar(d,txt)) toast('✓ Comentário enviado.','ok',2500); else { const t2=$('#cm-txt',el); if(t2) t2.value=txt; } }
+        catch(err){ const t2=$('#cm-txt',el); if(t2) t2.value=txt; toast(msgErro(err),'err'); } finally{ bt.disabled=false; } }); }
   }};
 function modalAndamento(d){
   modal({titulo:'Atualizar andamento', corpo:`<label class="f"><span>O que foi feito / situação atual</span><textarea rows="4" name="t" placeholder="Descreva o andamento da tarefa"></textarea></label>`,
@@ -1431,7 +1515,7 @@ PAGES.acompanhamento={ title:'Acompanhamento de demandas', admin:true,
     const atr=ordenar(S.demandas.filter(d=>isAtrasada(d)));
     const sel=f.sel?userById(f.sel):null;
     const ntf=S.notifs.filter(n=>demById(n.demandaId)).sort((a,b)=>b.criadaEm-a.criadaEm).slice(0,25);
-    const tipoN={pegada:'Demanda pega',conclpeg:'Concluída por quem pegou',atribuida:'Nova demanda',transferida:'Transferência',h24:'Prazo (24 h)',h2:'Prazo (2 h)',vencido:'Prazo vencido'};
+    const tipoN={comentario:'Comentário',resumo:'Resumo do dia',pegada:'Demanda pega',conclpeg:'Concluída por quem pegou',atribuida:'Nova demanda',transferida:'Transferência',h24:'Prazo (24 h)',h2:'Prazo (2 h)',vencido:'Prazo vencido'};
     box.innerHTML=`<section class="card"><div class="card-h"><h3>${ic('users',17)} Demandas por colaborador</h3><span class="ml muted sm">Clique no nome para ver as demandas da pessoa</span></div>${tabelaEquipe(L,f.sel)}</section>
       ${sel?`<section class="card" style="margin-top:16px"><div class="card-h">${avatar(sel,34)}<h3>Demandas de ${escH(sel.nome)}</h3><button class="btn sm ghost ml" data-act="ver-colab" data-uid="">${ic('x',14)} Fechar</button></div>${listaHTML(ordenar(L.filter(d=>ehDe(d,sel.uid))),{resp:true,vazio:'Nenhuma demanda com os filtros atuais.'})}</section>`:''}
       <div style="display:grid;gap:16px;margin-top:16px">
@@ -1548,6 +1632,7 @@ PAGES.conta={ title:'Avisos e preferências',
     el.innerHTML=`<div class="form-wrap" style="max-width:720px">
       <section class="card"><div class="card-h">${avatar(S.me?.uid?S.me:null,56)}<div><h3 style="font-size:18px">${S.me?.uid?escH(S.me.nome):'Nenhum nome escolhido'}</h3><div class="muted">Nome usado neste computador</div></div><button class="btn ml" data-act="trocar-eu">${ic('user',15)} Trocar de pessoa</button></div>
         <p class="muted" style="margin:0">Os avisos do sino são os da pessoa escolhida aqui: só ela vê os alertas das demandas em que é responsável.</p></section>
+      ${appInstalado()?'':`<section class="card" style="margin-top:16px"><div class="card-h"><h3>${ic('download',17)} Instalar como aplicativo</h3></div><p class="muted" style="margin-top:0">Coloque o ícone <b>Demandas</b> na tela do celular para abrir o sistema em tela cheia, como um app.</p><button class="btn gold" data-act="instalar">${ic('download',15)} Ver como instalar</button></section>`}
       <section class="card" style="margin-top:16px"><div class="card-h"><h3>${ic('bell',17)} Avisos no computador</h3></div>
         <p class="muted" style="margin-top:0">Ative os avisos do navegador para receber os alertas de prazo mesmo com o sistema em outra aba.</p>
         ${permit==='granted'?'<span class="tag t-green">Avisos do navegador ativados</span>':permit==='denied'?'<span class="tag t-red">Bloqueados nas configurações do navegador</span>':permit==='unsupported'?'<span class="tag t-gray">Este navegador não suporta avisos</span>':`<button class="btn" data-act="perm-ntf">${ic('bell',15)} Ativar avisos do navegador</button>`}</section>
@@ -1569,7 +1654,7 @@ document.addEventListener('click', async e=>{
     case 'tema': toggleTheme(); break;
     case 'menu': document.body.classList.toggle('menu-open'); break;
     case 'bell': { bellOpen=!bellOpen; const p=$('#bellpop'); p.hidden=!bellOpen; if(bellOpen) renderBell(); break; }
-    case 'abrir-ntf': { const n=S.notifs.find(x=>x.id===t.dataset.id); if(n){ if(!n.lida) store.markRead(n.id).catch(()=>{}); fecharSino(); location.hash='#/demanda/'+n.demandaId; } break; }
+    case 'abrir-ntf': { const n=S.notifs.find(x=>x.id===t.dataset.id); if(n){ if(!n.lida) store.markRead(n.id).catch(()=>{}); fecharSino(); location.hash = n.demandaId ? '#/demanda/'+n.demandaId : '#/painel'; } break; }
     case 'ler-todas': for(const n of meusAvisos().filter(x=>!x.lida)) await store.markRead(n.id).catch(()=>{}); break;
     case 'perm-ntf': if('Notification' in window){ const r=await Notification.requestPermission(); toast(r==='granted'?'✓ Avisos do navegador ativados.':'Avisos do navegador não foram permitidos.', r==='granted'?'ok':'warn'); if(bellOpen) renderBell(); if(cur?.ctx.name==='conta') PAGES.conta.update($('#page')); } break;
     case 'ver-tarefas': { const url=location.href.split('#')[0]+'#/tarefas'; const w=window.open(url,'_blank'); if(!w) location.hash='#/tarefas'; break; }
@@ -1588,6 +1673,7 @@ document.addEventListener('click', async e=>{
     case 'limpar-acomp': Object.assign(F.acomp,{colab:'',cat:'',urg:'',status:'',periodo:'',de:'',ate:'',sel:null}); route(); break;
     case 'csv': PAGES.relatorios.csv(); break;
     case 'imprimir': window.print(); break;
+    case 'instalar': instalarApp(); break;
     case 'filtros': t.nextElementSibling?.classList.toggle('aberto'); break;
     case 'nova-mob': if(ehMax(S.me)) location.hash='#/painel'; else if(cur?.ctx.name==='adicionar') window.scrollTo({top:0,behavior:'smooth'}); else location.hash='#/adicionar'; break;
     case 'novo-colab': modalColab(null); break;
