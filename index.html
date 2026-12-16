@@ -438,7 +438,11 @@ const FIREBASE_CONFIG = {
 };
 */
 const DOMINIO_LOGIN = 'demandas.registroassis.app'; // logins sem "@" viram  login@este-dominio
-const EQUIPE_INICIAL = ['João Vitor','Ana Luiza','Beatriz','Gilberto','João Pedro','Viviane'];
+const EQUIPE_INICIAL = ['Vinicius','João Vitor','Ana Luiza','Beatriz','Gilberto','João Pedro','Viviane'];
+// Demandas da categoria "Vinicius" só aparecem para estas pessoas (pelo primeiro nome)
+const ACESSO_VINICIUS = ['Vinicius','Gilberto','Beatriz'];
+// Perfil máximo: vê todas as demandas da equipe, sem restrição de privacidade
+const PERFIL_MAX = ['Vinicius'];
 
 /* ======================= Utilidades ======================= */
 const H = 3600e3, D = 24*H;
@@ -607,7 +611,7 @@ class FirebaseStore {
 }
 
 /* ======================= Estado ======================= */
-const S = { me:null, users:[], demandas:[], notifs:[], now:Date.now(), ready:{users:false,dem:false,ntf:false}, flash:null };
+const S = { me:null, users:[], todas:[], demandas:[], notifs:[], now:Date.now(), ready:{users:false,dem:false,ntf:false}, flash:null };
 let store, unsubs=[], pageCleanup=null, cur=null, ticker=null, bellOpen=false;
 const seenNotifs = new Set(); let notifsPrimed=false;
 const F = {
@@ -621,7 +625,7 @@ const SEM_PESSOA = {uid:null, nome:'', perfil:'admin'};
 const quem = () => S.me?.nome || 'Equipe';
 function lerEu(){ try{ return localStorage.getItem('rda_eu'); }catch(e){ return null; } }
 function gravarEu(uid){ try{ uid?localStorage.setItem('rda_eu',uid):localStorage.removeItem('rda_eu'); }catch(e){} }
-function atualizarEu(){ const u=userById(lerEu()); const antes=S.me?.uid; S.me = u ? {...u, perfil:'admin'} : SEM_PESSOA; if(antes!==S.me.uid){ seenNotifs.clear(); notifsPrimed=false; detectarNovasNotifs(); } updateMeBox(); }
+function atualizarEu(){ const u=userById(lerEu()); const antes=S.me?.uid; S.me = u ? {...u, perfil:'admin'} : SEM_PESSOA; aplicarVisibilidade(); if(antes!==S.me.uid){ seenNotifs.clear(); notifsPrimed=false; detectarNovasNotifs(); } updateMeBox(); }
 function escolherPessoa(obrig=false){
   const us=colaboradoresAtivos();
   if(!us.length){ toast('Cadastre primeiro a equipe na página Colaboradores.','warn'); location.hash='#/colaboradores'; return; }
@@ -632,6 +636,15 @@ function escolherPessoa(obrig=false){
 const userById = id => S.users.find(u=>u.uid===id) || null;
 const demById = id => S.demandas.find(d=>d.id===id) || null;
 function ordemEquipe(u){ const i=EQUIPE_INICIAL.findIndex(n=>norm(n)===norm(u.nome)); return i<0?99:i; }
+const temAcessoVin = u => !!u && ACESSO_VINICIUS.some(n=>norm(n)===norm(firstName(u.nome)));
+// Privacidade: cada pessoa vê só o que é dela (responsável ou quem criou); as do Vinicius, só o trio com acesso
+function podeVer(d, me=S.me){
+  if(!me?.uid) return false;
+  if(PERFIL_MAX.some(n=>norm(n)===norm(firstName(me.nome)))) return true;
+  if(d.categoria==='vinculos') return temAcessoVin(me);
+  return ehDe(d,me.uid) || d.criadoPorUid===me.uid || norm(d.solicitante)===norm(me.nome);
+}
+function aplicarVisibilidade(){ S.demandas = S.todas.filter(d=>podeVer(d)); }
 function colaboradoresAtivos(){ return S.users.filter(u=>u.ativo!==false && u.recebeDemandas!==false).sort((a,b)=>ordemEquipe(a)-ordemEquipe(b)||a.nome.localeCompare(b.nome,'pt-BR')); }
 function visiveis(){ return S.demandas.filter(d=>d.status!=='cancelada'); }
 
@@ -679,14 +692,14 @@ async function boot(){
   catch(e){ console.error(e); app.innerHTML=`<div class="auth"><div class="auth-card"><h2>Não foi possível conectar</h2><p class="muted">${escH(e.message||e)}</p><button class="btn primary" onclick="location.reload()">Tentar de novo</button></div></div>`; return; }
   S.me = SEM_PESSOA; startSession();
 }
-function teardown(){ unsubs.forEach(f=>{ try{f();}catch(e){} }); unsubs=[]; if(pageCleanup){ try{pageCleanup();}catch(e){} pageCleanup=null; } clearInterval(ticker); S.users=[]; S.demandas=[]; S.notifs=[]; S.me=SEM_PESSOA; S.ready={users:false,dem:false,ntf:false}; seenNotifs.clear(); notifsPrimed=false; cur=null; F.board.view='status'; F.board.colab=''; F.board.status=''; F.acomp.sel=null; }
+function teardown(){ unsubs.forEach(f=>{ try{f();}catch(e){} }); unsubs=[]; if(pageCleanup){ try{pageCleanup();}catch(e){} pageCleanup=null; } clearInterval(ticker); S.users=[]; S.todas=[]; S.demandas=[]; S.notifs=[]; S.me=SEM_PESSOA; S.ready={users:false,dem:false,ntf:false}; seenNotifs.clear(); notifsPrimed=false; cur=null; F.board.view='status'; F.board.colab=''; F.board.status=''; F.acomp.sel=null; }
 function startSession(){
   teardown();
   renderShell();
   let primeiraVez=true;
   unsubs.push(store.subUsers(l=>{ S.users=l; S.ready.users=true; atualizarEu(); scheduleRefresh();
     if(primeiraVez){ primeiraVez=false; if(!l.length){ location.hash='#/colaboradores'; } else if(!S.me.uid) setTimeout(()=>escolherPessoa(true),300); } }));
-  unsubs.push(store.subDemandas(S.me, l=>{ S.demandas=l; S.ready.dem=true; scheduleRefresh(); agendarVerificacao(); }));
+  unsubs.push(store.subDemandas(S.me, l=>{ S.todas=l; aplicarVisibilidade(); S.ready.dem=true; scheduleRefresh(); agendarVerificacao(); }));
   unsubs.push(store.subNotifs(S.me, l=>{ S.notifs=l; S.ready.ntf=true; detectarNovasNotifs(); scheduleRefresh(); }));
   ticker=setInterval(()=>{ S.now=Date.now(); scheduleRefresh(); verificarPrazos(); }, 30000);
   window.onhashchange=route; route();
@@ -801,6 +814,7 @@ async function definirResponsaveis(d, novos){
   novos=[...new Set(novos)].filter(u=>userById(u));
   if(!novos.length) return toast('A demanda precisa ter pelo menos um responsável.','err');
   if(d.status==='cancelada') return toast('Esta demanda está cancelada. Reabra-a antes.','err');
+  if(d.categoria==='vinculos' && novos.some(u=>!temAcessoVin(userById(u)))) return toast(`Demandas do ${CAT.vinculos} só podem ser para ${ACESSO_VINICIUS.join(', ')}.`,'err');
   const antes=rs(d); const add=novos.filter(u=>!antes.includes(u)), rem=antes.filter(u=>!novos.includes(u));
   if(!add.length && !rem.length) return;
   const N=l=>l.map(nomeDe).join(', '); const now=Date.now();
@@ -844,6 +858,7 @@ async function mudarStatus(d, novo){
 async function editarCampos(d, patch){
   const nomes={titulo:'Nome',descricao:'Descrição',categoria:'Categoria',solicitante:'Quem criou',urgencia:'Urgência',inicio:'Início',prazo:'Prazo',observacoes:'Observações'};
   const fmt=(k,v)=>k==='categoria'?(CAT[v]||'—'):k==='urgencia'?(URG[v]||'—'):(k==='inicio'||k==='prazo')?fmtDT(v):(v||'—');
+  if(patch.categoria==='vinculos' && d.categoria!=='vinculos' && rs(d).some(u=>!temAcessoVin(userById(u)))) { toast(`Para ser do ${CAT.vinculos}, a demanda só pode ter como responsáveis: ${ACESSO_VINICIUS.join(', ')}.`,'err'); return; }
   const mud=Object.keys(patch).filter(k=>(patch[k]??'')!==(d[k]??''));
   if(!mud.length){ toast('Nenhuma alteração.'); return; }
   const p={}; mud.forEach(k=>p[k]=patch[k]); p.atualizadoEm=Date.now();
@@ -868,7 +883,7 @@ const tentados=new Set(); let verifTimer=null;
 function agendarVerificacao(){ clearTimeout(verifTimer); verifTimer=setTimeout(verificarPrazos,1500); }
 async function verificarPrazos(){
   if(!S.me||!S.ready.dem||!S.ready.users) return; const now=Date.now();
-  for(const d of S.demandas){
+  for(const d of S.todas){
     if(!temResp(d)||fim(d)||!d.prazo) continue;
     const rem=d.prazo-now, total=d.prazo-(d.atribuidoEm||d.criadoEm||now); let tipo=null;
     if(rem<=0) tipo='vencido'; else if(rem<=2*H && total>2*H) tipo='h2'; else if(rem<=24*H && total>24*H) tipo='h24';
@@ -921,6 +936,8 @@ function formDemanda(d={}, o={}){
   </div><datalist id="${id}">${S.users.map(u=>`<option value="${escH(u.nome)}">`).join('')}</datalist>`;
 }
 function bindForm(root){
+  const travar=()=>{ const vin=root.querySelector('input[name=categoria]:checked')?.value==='vinculos'; root.querySelectorAll('input[name=resp]').forEach(x=>{ const ok=!vin||temAcessoVin(userById(x.value)); x.disabled=!ok; if(!ok) x.checked=false; x.closest('label').style.opacity=ok?'':'.35'; }); };
+  root.addEventListener('change',e=>{ if(e.target.name==='categoria') travar(); }); travar();
   root.addEventListener('change',e=>{ if(e.target.name!=='solicitanteSel') return; const i=root.querySelector('[name=solicitante]'); const o=e.target.value==='__outro'; i.classList.toggle('hidden',!o); if(o) i.focus(); });
   root.addEventListener('click',e=>{ const b=e.target.closest('[data-prazo]'); if(!b) return; e.preventDefault();
     const t=new Date(); const util=n=>{ let c=0; while(c<n){ t.setDate(t.getDate()+1); if(t.getDay()!==0&&t.getDay()!==6) c++; } };
@@ -935,6 +952,7 @@ function lerForm(f, o={}){
   const falta=[]; if(o.resp==='required'&&!data.responsaveis.length) falta.push('para quem é a tarefa'); if(!data.solicitante) falta.push('quem criou a tarefa');
   if(falta.length) return {erro:'Preencha: '+falta.join(' e ')+'.'};
   if(!data.titulo) data.titulo = data.descricao ? (data.descricao.split('\n')[0].slice(0,70)+(data.descricao.length>70?'…':'')) : 'Tarefa sem título';
+  if(data.categoria==='vinculos' && (data.responsaveis||[]).some(u=>!temAcessoVin(userById(u)))) return {erro:`Demandas do ${CAT.vinculos} só podem ser para ${ACESSO_VINICIUS.join(', ')}.`};
   if(data.prazo && data.inicio && data.prazo<=data.inicio) return {erro:'O prazo de entrega precisa ser depois da data de início.'};
   if(o.novo && data.prazo && data.prazo<=Date.now()) return {erro:'Esse prazo já passou. Informe uma data e horário futuros.'};
   return {data};
@@ -1058,6 +1076,7 @@ PAGES.painel={ title:'Painel inicial',
   mount(el){ this.update(el); },
   update(el){
     if(!S.ready.dem){ el.innerHTML='<div class="empty">Carregando…</div>'; return; }
+    if(!S.me?.uid){ el.innerHTML=`<div class="empty card">Escolha o seu nome para ver as suas demandas.<br><br><button class="btn primary" data-act="trocar-eu">Escolher meu nome</button></div>`; return; }
     const L=visiveis(); const minhas=L;
     const c=contar(minhas); const fila=L.filter(d=>!temResp(d));
     const abertas=minhas.filter(d=>temResp(d)&&!fim(d));
@@ -1069,10 +1088,10 @@ PAGES.painel={ title:'Painel inicial',
     const porCat=cat=>{ const l=minhas.filter(d=>d.categoria===cat); const a=l.filter(d=>temResp(d)&&!fim(d)); return {ab:a.length, at:a.filter(d=>isAtrasada(d)).length, co:l.filter(d=>d.status==='concluida').length}; };
     const cc=porCat('cartorio'), cv=porCat('vinculos');
     el.innerHTML=`
-      <div class="hello"><div><h2>${S.me?.uid?`Olá, ${escH(firstName(S.me.nome))}`:'Painel da equipe'}</h2><p class="muted">${dataExt.charAt(0).toUpperCase()+dataExt.slice(1)} · ${isAdmin()?'Visão geral da equipe':'Suas demandas'}</p></div>
+      <div class="hello"><div><h2>${S.me?.uid?`Olá, ${escH(firstName(S.me.nome))}`:'Painel da equipe'}</h2><p class="muted">${dataExt.charAt(0).toUpperCase()+dataExt.slice(1)} · ${PERFIL_MAX.some(n=>norm(n)===norm(firstName(S.me.nome)))?'Visão geral de todas as demandas':'Suas demandas e as que você participa'}</p></div>
         ${isAdmin()?`<a class="btn gold" href="#/adicionar">${ic('plus',16)} Adicionar demanda</a>`:`<a class="btn primary" href="#/tarefas">${ic('board',16)} Minhas tarefas</a>`}</div>
       <div class="kpis">
-        ${k('Demandas recebidas pela equipe',c.rec,'#152A50','#/tarefas?view=lista')}
+        ${k('Demandas recebidas',c.rec,'#152A50','#/tarefas?view=lista')}
         ${k('Não iniciadas',c.nao,'#8C8F96','#/tarefas?view=lista&status=nao_iniciada')}
         ${k('Em andamento',c.and,'#D9A31F','#/tarefas?view=lista&status=em_andamento')}
         ${k('Concluídas',c.conc,'#2F9E5F','#/tarefas?view=lista&status=concluida',`${concHoje} hoje`)}
@@ -1279,7 +1298,7 @@ PAGES.acompanhamento={ title:'Acompanhamento de demandas', admin:true,
     const L=aplicarFiltros(S.demandas.filter(d=>temResp(d)),f,'recebimento');
     const atr=ordenar(S.demandas.filter(d=>isAtrasada(d)));
     const sel=f.sel?userById(f.sel):null;
-    const ntf=S.notifs.slice().sort((a,b)=>b.criadaEm-a.criadaEm).slice(0,25);
+    const ntf=S.notifs.filter(n=>demById(n.demandaId)).sort((a,b)=>b.criadaEm-a.criadaEm).slice(0,25);
     const tipoN={atribuida:'Nova demanda',transferida:'Transferência',h24:'Prazo (24 h)',h2:'Prazo (2 h)',vencido:'Prazo vencido'};
     box.innerHTML=`<section class="card"><div class="card-h"><h3>${ic('users',17)} Demandas por colaborador</h3><span class="ml muted sm">Clique no nome para ver as demandas da pessoa</span></div>${tabelaEquipe(L,f.sel)}</section>
       ${sel?`<section class="card" style="margin-top:16px"><div class="card-h">${avatar(sel,34)}<h3>Demandas de ${escH(sel.nome)}</h3><button class="btn sm ghost ml" data-act="ver-colab" data-uid="">${ic('x',14)} Fechar</button></div>${listaHTML(ordenar(L.filter(d=>ehDe(d,sel.uid))),{resp:true,vazio:'Nenhuma demanda com os filtros atuais.'})}</section>`:''}
@@ -1381,7 +1400,7 @@ PAGES.historico={ title:()=>isAdmin()?'Histórico':'Meu histórico',
     if(!isAdmin() && this.carregado && this.idsCarregados!==S.demandas.map(d=>d.id).join(',')){ this.carregado=false; this.carregarMeu(el); }
     if(!this.carregado){ box.innerHTML='<div class="empty">Carregando histórico…</div>'; return; }
     const f=F.hist; const rg=rangeFrom(f); const q=norm(f.busca);
-    const L=this.h.filter(x=>(!f.tipo||x.tipo===f.tipo)&&(!rg||(x.em>=rg[0]&&x.em<rg[1]))&&(!q||norm(`${x.texto} ${x.demandaTitulo} ${x.porNome}`).includes(q))&&(!f.colab||x.porUid===f.colab||[].concat(x.dados?.para||[],x.dados?.de||[]).includes(f.colab)||ehDe(demById(x.demandaId)||{},f.colab))).sort((a,b)=>b.em-a.em).slice(0,400);
+    const L=this.h.filter(x=>demById(x.demandaId)&&(!f.tipo||x.tipo===f.tipo)&&(!rg||(x.em>=rg[0]&&x.em<rg[1]))&&(!q||norm(`${x.texto} ${x.demandaTitulo} ${x.porNome}`).includes(q))&&(!f.colab||x.porUid===f.colab||[].concat(x.dados?.para||[],x.dados?.de||[]).includes(f.colab)||ehDe(demById(x.demandaId)||{},f.colab))).sort((a,b)=>b.em-a.em).slice(0,400);
     if(!L.length){ box.innerHTML='<div class="empty card">Nenhum registro encontrado.</div>'; return; }
     let dia='', out='';
     for(const x of L){ const dd=new Date(x.em).toLocaleDateString('pt-BR',{weekday:'long',day:'numeric',month:'long',year:'numeric'}); if(dd!==dia){ dia=dd; out+=`<div class="hday">${dd}</div>`; } const [i,c]=TL_ICON[x.tipo]||['clock',''];
