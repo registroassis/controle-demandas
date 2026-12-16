@@ -650,6 +650,7 @@ function podeVer(d, me=S.me){
   if(d.categoria==='vinculos') return temAcessoVin(me);
   return ehDe(d,me.uid) || d.criadoPorUid===me.uid || norm(d.solicitante)===norm(me.nome);
 }
+function catsV(){ return (S.me?.uid && (temAcessoVin(S.me)||ehMax(S.me))) ? CAT : {cartorio:CAT.cartorio}; } // categorias que a pessoa pode ver
 function aplicarVisibilidade(){ S.demandas = S.todas.filter(d=>podeVer(d)); }
 function colaboradoresAtivos(){ return S.users.filter(u=>u.ativo!==false && u.recebeDemandas!==false && !ehMax(u)).sort((a,b)=>ordemEquipe(a)-ordemEquipe(b)||a.nome.localeCompare(b.nome,'pt-BR')); }
 function visiveis(){ return S.demandas.filter(d=>d.status!=='cancelada'); }
@@ -949,7 +950,7 @@ function formDemanda(d={}, o={}){
   return `<div class="fgrid">
     <label class="f full"><span>Nome da tarefa</span><input name="titulo" maxlength="140" value="${escH(d.titulo||'')}" placeholder="Ex.: Elaborar documento"></label>
     <label class="f full"><span>Descrição</span><textarea name="descricao" rows="4" placeholder="Explique o que precisa ser feito">${escH(d.descricao||'')}</textarea></label>
-    <div class="f"><span>Categoria</span><div class="seg">${Object.entries(CAT).map(([k,v])=>`<label class="seg-o"><input type="radio" name="categoria" value="${k}" ${d.categoria===k?'checked':''}><span>${v}</span></label>`).join('')}</div></div>
+    <div class="f"><span>Categoria</span><div class="seg">${Object.entries(catsV()).map(([k,v])=>`<label class="seg-o"><input type="radio" name="categoria" value="${k}" ${d.categoria===k?'checked':''}><span>${v}</span></label>`).join('')}</div></div>
     <div class="f"><span>Nível de urgência</span><div class="seg">${Object.entries(URG).map(([k,v])=>`<label class="seg-o urg-${k}"><input type="radio" name="urgencia" value="${k}" ${d.urgencia===k?'checked':''}><span>${v}</span></label>`).join('')}</div></div>
     ${(()=>{ const val=d.solicitante ?? (S.me?.nome||''); const nomes=S.users.filter(u=>u.ativo!==false).map(u=>u.nome); const outro=!!val && !nomes.includes(val);
       return `<div class="f"><span>Quem criou a tarefa *</span><select name="solicitanteSel"><option value="">Selecione…</option>${nomes.map(n=>`<option ${n===val?'selected':''}>${escH(n)}</option>`).join('')}<option value="__outro" ${outro?'selected':''}>Outra pessoa…</option></select>
@@ -1024,7 +1025,7 @@ function filtrosHTML(f, {busca=false, colab=true, status=true, periodo={}, perio
   const pers=f.periodo==='pers';
   const st={abertas:'Em aberto',nao_iniciada:'Não iniciadas',em_andamento:'Em andamento',concluida:'Concluídas',atrasada:'Em atraso'}; if(isAdmin()) st.aguardando='A distribuir'; st.cancelada='Canceladas';
   return `${busca?`<label class="search">${ic('search',15)}<input type="search" data-f="busca" placeholder="Buscar" value="${escH(f.busca)}"></label>`:''}
-    <select data-f="cat">${opts(CAT,f.cat,'Todas as categorias')}</select>
+    <select data-f="cat">${opts(catsV(),f.cat,'Todas as categorias')}</select>
     <select data-f="urg">${opts(URG,f.urg,'Todas as urgências')}</select>
     ${colab&&isAdmin()?`<select data-f="colab"><option value="">Todos os colaboradores</option>${S.me?.uid?`<option value="__eu" ${f.colab==='__eu'?'selected':''}>Só as minhas</option>`:''}${S.users.slice().sort((a,b)=>ordemEquipe(a)-ordemEquipe(b)).map(u=>`<option value="${u.uid}" ${f.colab===u.uid?'selected':''}>${escH(u.nome)}</option>`).join('')}</select>`:''}
     ${status?`<select data-f="status">${opts(st,f.status,'Todas as situações')}</select>`:''}
@@ -1133,7 +1134,7 @@ PAGES.painel={ title:'Painel inicial',
       ${isAdmin()?`<section class="card" style="margin-top:16px"><div class="card-h"><h3>${ic('users',17)} Equipe agora</h3><a class="ml sm" href="#/acompanhamento">Acompanhamento completo</a></div>${tabelaEquipe(L)}</section>`:''}
       <div class="grid2">
         <section class="card catbox" style="--cc:var(--navy)"><div class="card-h"><h3 style="color:inherit">${catTag('cartorio')}</h3><a class="ml sm" href="#/tarefas?view=status&cat=cartorio">Abrir quadro</a></div><div class="row"><div><b>${cc.ab}</b><span class="muted sm">em aberto</span></div><div><b class="${cc.at?'red':''}">${cc.at}</b><span class="muted sm">em atraso</span></div><div><b>${cc.co}</b><span class="muted sm">concluídas</span></div></div></section>
-        <section class="card catbox" style="--cc:var(--gold)"><div class="card-h"><h3 style="color:inherit">${catTag('vinculos')}</h3><a class="ml sm" href="#/tarefas?view=status&cat=vinculos">Abrir quadro</a></div><div class="row"><div><b>${cv.ab}</b><span class="muted sm">em aberto</span></div><div><b class="${cv.at?'red':''}">${cv.at}</b><span class="muted sm">em atraso</span></div><div><b>${cv.co}</b><span class="muted sm">concluídas</span></div></div></section>
+        ${catsV().vinculos?`<section class="card catbox" style="--cc:var(--gold)"><div class="card-h"><h3 style="color:inherit">${catTag('vinculos')}</h3><a class="ml sm" href="#/tarefas?view=status&cat=vinculos">Abrir quadro</a></div><div class="row"><div><b>${cv.ab}</b><span class="muted sm">em aberto</span></div><div><b class="${cv.at?'red':''}">${cv.at}</b><span class="muted sm">em atraso</span></div><div><b>${cv.co}</b><span class="muted sm">concluídas</span></div></div></section>`:''}
       </div>`;
   }};
 
@@ -1253,7 +1254,7 @@ function vPrioridade(L){ const ab=L.filter(d=>!fim(d)); const sem=ab.filter(d=>!
 function vCategorias(L){
   const ab=L.filter(d=>d.status!=='concluida');
   const sem=ab.filter(d=>!CAT[d.categoria]);
-  const cols=Object.keys(CAT).map(k=>coluna(CAT[k],CAT_COR[k],ab.filter(d=>d.categoria===k),{drop:isAdmin()?`cat:${k}`:'',add:{categoria:k},cardOpts:{comStatus:true}})).join('')+(sem.length?coluna('Sem categoria','gray',sem,{drop:'cat:',cardOpts:{comStatus:true}}):'');
+  const cols=Object.keys(catsV()).map(k=>coluna(CAT[k],CAT_COR[k],ab.filter(d=>d.categoria===k),{drop:isAdmin()?`cat:${k}`:'',add:{categoria:k},cardOpts:{comStatus:true}})).join('')+(sem.length?coluna('Sem categoria','gray',sem,{drop:'cat:',cardOpts:{comStatus:true}}):'');
   return `<div class="cols" style="grid-template-columns:repeat(auto-fit,minmax(280px,1fr))">${cols}</div><p class="muted sm" style="margin-top:10px">${CAT.cartorio} e ${CAT.vinculos} ficam sempre separados. Concluídas aparecem na aba Lista. ${isAdmin()?'Arraste para trocar a categoria.':''}</p>`;
 }
 function vPegar(){
@@ -1283,7 +1284,7 @@ function vLista(L){
   const f=F.board;
   if(f.cat) return listaHTML(L);
   const sem=L.filter(d=>!CAT[d.categoria]);
-  return [...Object.keys(CAT),...(sem.length?['']:[])].map(k=>{ if(!k) return `<div class="secao"><div class="secao-h"><span class="bar" style="--cc:var(--muted)"></span><h3>Sem categoria</h3><span class="muted sm">${sem.length} demanda(s)</span></div>${listaHTML(sem)}</div>`; const l=L.filter(d=>d.categoria===k); return `<div class="secao"><div class="secao-h"><span class="bar" style="--cc:${k==='cartorio'?'var(--navy)':'var(--gold)'}"></span><h3>${CAT[k]}</h3><span class="muted sm">${l.length} demanda(s)</span></div>${listaHTML(l)}</div>`; }).join('');
+  return [...Object.keys(catsV()),...(sem.length?['']:[])].map(k=>{ if(!k) return `<div class="secao"><div class="secao-h"><span class="bar" style="--cc:var(--muted)"></span><h3>Sem categoria</h3><span class="muted sm">${sem.length} demanda(s)</span></div>${listaHTML(sem)}</div>`; const l=L.filter(d=>d.categoria===k); return `<div class="secao"><div class="secao-h"><span class="bar" style="--cc:${k==='cartorio'?'var(--navy)':'var(--gold)'}"></span><h3>${CAT[k]}</h3><span class="muted sm">${l.length} demanda(s)</span></div>${listaHTML(l)}</div>`; }).join('');
 }
 function vCalendario(L){
   const f=F.board; const base=f.calMes?new Date(f.calMes):new Date(); base.setDate(1); base.setHours(0,0,0,0);
@@ -1406,7 +1407,7 @@ PAGES.acompanhamento={ title:'Acompanhamento de demandas', admin:true,
 /* ---------- Relatórios ---------- */
 PAGES.relatorios={ title:'Relatórios', admin:true,
   mount(el){ const f=F.rel;
-    el.innerHTML=`<div class="bhead no-print"><div class="bfilters" id="rfil"><select data-f="cat">${opts(CAT,f.cat,'Todas as categorias')}</select><select data-f="periodo">${opts({hoje:'Hoje','7d':'Últimos 7 dias',mes:'Este mês',mespassado:'Mês passado',ano:'Este ano',pers:'Personalizado'},f.periodo,'Todo o período')}</select><input type="date" data-f="de" value="${f.de}" class="${f.periodo==='pers'?'':'hidden'}"><input type="date" data-f="ate" value="${f.ate}" class="${f.periodo==='pers'?'':'hidden'}">
+    el.innerHTML=`<div class="bhead no-print"><div class="bfilters" id="rfil"><select data-f="cat">${opts(catsV(),f.cat,'Todas as categorias')}</select><select data-f="periodo">${opts({hoje:'Hoje','7d':'Últimos 7 dias',mes:'Este mês',mespassado:'Mês passado',ano:'Este ano',pers:'Personalizado'},f.periodo,'Todo o período')}</select><input type="date" data-f="de" value="${f.de}" class="${f.periodo==='pers'?'':'hidden'}"><input type="date" data-f="ate" value="${f.ate}" class="${f.periodo==='pers'?'':'hidden'}">
       <button class="btn sm ml" data-act="csv">${ic('download',15)} Exportar planilha (CSV)</button><button class="btn sm" data-act="imprimir">${ic('print',15)} Imprimir / PDF</button></div></div><div id="rres"></div>`;
     bindFiltros($('#rfil',el),f,()=>this.update(el)); this.update(el); },
   dados(){ const f=F.rel; const rg=rangeFrom(f)||[-Infinity,Infinity]; const em=v=>v>=rg[0]&&v<rg[1];
