@@ -373,6 +373,9 @@ tr.sel td{background:color-mix(in srgb,var(--gold) 14%,var(--surface))!important
 .lp-n{font-weight:600;font-family:Poppins;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.lp-c{font-size:12px;color:var(--muted)}
 .notice{padding:12px 14px;border-radius:10px;background:color-mix(in srgb,var(--gold) 12%,var(--surface));border:1px solid color-mix(in srgb,var(--gold) 40%,transparent);font-size:13px}
 .hide-md{}
+.sm-t{display:none}.filt-tg{display:none}.touch-only{display:none}.bnav{display:none}
+.k-acts{gap:6px;flex-wrap:wrap}
+@media (hover:none){.touch-only{display:flex}}
 /* responsive */
 @media (max-width:1200px){.dl-head,.dl-row{grid-template-columns:minmax(0,2.3fr) minmax(0,1.2fr) minmax(0,.9fr) minmax(0,1.1fr) minmax(0,1.3fr) minmax(0,.9fr)}}
 @media (max-width:1050px){.det-grid{grid-template-columns:1fr}.grid2{grid-template-columns:1fr}.dist{grid-template-columns:1fr}.queue{position:static;max-height:none}.hide-md{display:none}}
@@ -386,14 +389,40 @@ tr.sel td{background:color-mix(in srgb,var(--gold) 14%,var(--surface))!important
   .page{padding:16px 14px 50px}
   .fgrid{grid-template-columns:1fr}
 }
+@media (max-width:900px){
+  .bnav{display:grid;grid-template-columns:repeat(5,1fr);position:fixed;left:0;right:0;bottom:0;z-index:45;background:var(--surface);border-top:1px solid var(--border);padding:6px 4px calc(6px + env(safe-area-inset-bottom));box-shadow:0 -4px 16px rgba(0,0,0,.06)}
+  .bnav a,.bnav button{display:flex;flex-direction:column;align-items:center;gap:2px;font-size:11px;color:var(--muted);text-decoration:none!important;background:none;border:0;padding:4px 0;cursor:pointer}
+  .bnav .on{color:var(--accent);font-weight:600}
+  .bnav .bnav-add{width:50px;height:50px;border-radius:50%;background:var(--gold);color:var(--navy);justify-self:center;margin-top:-20px;box-shadow:0 6px 16px rgba(211,165,33,.45);justify-content:center}
+  .page{padding-bottom:96px}
+  .toasts{bottom:84px;left:12px;right:12px;max-width:none}
+  .toast{font-size:13px;padding:9px 12px}
+  .vtabs{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+  .vtabs::-webkit-scrollbar{display:none}
+  .vtab{flex:none}
+  .filt-tg{display:inline-flex;align-self:flex-start}
+  .bfilters{display:none}
+  .bfilters.aberto{display:flex}
+  .bfilters select,.bfilters input,.bfilters .search{flex:1 1 45%}
+  .bfilters .search input{width:100%}
+  input,select,textarea{font-size:16px!important}
+  .modal-bg{place-items:end stretch;padding:0}
+  .modal{border-radius:18px 18px 0 0;max-height:92vh;max-width:none!important}
+  .modal-f .btn{flex:1}
+  .hello .btn{margin-left:0}
+  .det-acts{margin-left:0;width:100%}
+  .det-acts .btn{flex:1 1 auto}
+}
 @media (max-width:760px){
+  .lg-t{display:none}.sm-t{display:inline}
+  div.sm-t{display:block}
+  .info{grid-template-columns:1fr 1fr!important}
   .dl-head{display:none}
   .dl-row,.dl.no-resp .dl-row{grid-template-columns:1fr 1fr;gap:8px 12px}
   .dl-row>.c-tarefa{grid-column:1/-1}
   .dl-row>.c-acts{grid-column:1/-1;justify-content:flex-start}
   .dl-row>[data-l]::before{content:attr(data-l);display:block;font-size:10.5px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted)}
   .cal{display:none}.cal-dl{display:block}
-  .info{grid-template-columns:1fr}
   .hide-sm{display:none}
   .tbl th,.tbl td{padding:8px 6px;font-size:12.5px}
   .tbl th{font-size:10px;letter-spacing:.02em}
@@ -747,6 +776,13 @@ function renderShell(){
         </div>
       </header>
       <main id="page" class="page"></main>
+      <nav class="bnav">
+        <a href="#/painel" data-r="painel">${ic('home',20)}<span>Início</span></a>
+        <a href="#/tarefas" data-r="tarefas">${ic('board',20)}<span>Tarefas</span></a>
+        <button class="bnav-add" data-act="nova-mob" aria-label="Nova demanda">${ic('plus',26)}</button>
+        <a href="#/acompanhamento" data-r="acompanhamento">${ic('chart',20)}<span>Equipe</span></a>
+        <button data-act="menu">${ic('menu',20)}<span>Menu</span></button>
+      </nav>
     </div>
     <div class="scrim" data-act="menu"></div>
   </div>`;
@@ -777,6 +813,7 @@ function route(){
   $('#ptitle').textContent=t; document.title=`${t} | Demandas · Registro de Assis`;
   document.body.classList.remove('menu-open'); fecharSino();
   const el=$('#page'); el.innerHTML=''; el.className='page page-'+ctx.name;
+  $$('.bnav [data-r]').forEach(a=>a.classList.toggle('on', a.dataset.r===ctx.name || (a.dataset.r==='tarefas'&&['demanda','distribuir'].includes(ctx.name))));
   page.mount(el,ctx); if(S.erroBanco) mostrarErroBanco(); renderNav(); updateBell(); window.scrollTo(0,0);
 }
 
@@ -1049,6 +1086,7 @@ function cardHTML(d, o={}){
     ${o.semResp?'':`<div class="k-p">${temResp(d)?respHTML(d,18):'<span>Sem responsável</span>'}</div>`}
     ${o.semResp&&rs(d).length>1?`<div class="k-p"><span>Com: ${escH(nomesResp(d))}</span></div>`:''}
     <div class="k-p"><span>Criada por: ${escH(d.solicitante)}</span></div>
+    ${temResp(d)&&!fim(d)?`<div class="k-acts touch-only">${acoesRapidas(d)}</div>`:''}
     ${o.assign&&isAdmin()?`<select class="k-assign" data-assign="${d.id}" aria-label="Atribuir"><option value="">${temResp(d)?'Incluir também…':'Atribuir a…'}</option>${colaboradoresAtivos().map(x=>`<option value="${x.uid}">${escH(x.nome)}</option>`).join('')}</select>`:''}
   </div>`;
 }
@@ -1085,10 +1123,10 @@ function tabelaEquipe(lista, sel=null){
   const pessoas=S.users.filter(u=>!ehMax(u) && ((u.ativo!==false&&u.recebeDemandas!==false) || lista.some(d=>ehDe(d,u.uid)))).sort((a,b)=>ordemEquipe(a)-ordemEquipe(b)||a.nome.localeCompare(b.nome));
   const tot=contar(lista);
   return `<table class="tbl"><colgroup><col style="width:30%"><col><col><col><col><col></colgroup>
-    <thead><tr><th>Colaborador</th><th class="n">Recebidas</th><th class="n">Não iniciadas</th><th class="n">Em andamento</th><th class="n">Concluídas</th><th class="n">Em atraso</th></tr></thead>
+    <thead><tr><th>Colaborador</th><th class="n"><span class="lg-t">Recebidas</span><span class="sm-t">Rec.</span></th><th class="n"><span class="lg-t">Não iniciadas</span><span class="sm-t">Não inic.</span></th><th class="n"><span class="lg-t">Em andamento</span><span class="sm-t">Andam.</span></th><th class="n"><span class="lg-t">Concluídas</span><span class="sm-t">Concl.</span></th><th class="n"><span class="lg-t">Em atraso</span><span class="sm-t">Atraso</span></th></tr></thead>
     <tbody>${pessoas.map(u=>{ const c=contar(lista.filter(d=>ehDe(d,u.uid))); return `<tr class="${sel===u.uid?'sel':''}"><td><button class="linkbtn" data-act="ver-colab" data-uid="${u.uid}">${avatar(u,24)}<span>${escH(u.nome)}</span></button>${u.ativo===false?' <span class="tag t-gray">inativo</span>':''}</td><td class="n">${c.rec}</td><td class="n">${c.nao}</td><td class="n">${c.and}</td><td class="n">${c.conc}</td><td class="n ${c.atr?'num-late':''}">${c.atr}</td></tr>`; }).join('')}</tbody>
-    <tfoot><tr><td>Total da equipe <span class="muted sm">(demandas com mais de um responsável contam uma vez)</span></td><td class="n">${tot.rec}</td><td class="n">${tot.nao}</td><td class="n">${tot.and}</td><td class="n">${tot.conc}</td><td class="n ${tot.atr?'num-late':''}">${tot.atr}</td></tr></tfoot></table>
-    <p class="muted sm" style="margin:8px 2px 0">"Em atraso" também aparece contada em "Não iniciadas" ou "Em andamento", conforme a situação em que a demanda estava. Demandas canceladas não entram na contagem.</p>`;
+    <tfoot><tr><td>Total</td><td class="n">${tot.rec}</td><td class="n">${tot.nao}</td><td class="n">${tot.and}</td><td class="n">${tot.conc}</td><td class="n ${tot.atr?'num-late':''}">${tot.atr}</td></tr></tfoot></table>
+    <p class="muted sm" style="margin:8px 2px 0">"Em atraso" também aparece contada em "Não iniciadas" ou "Em andamento", conforme a situação em que a demanda estava. Demandas canceladas não entram na contagem. No total, uma demanda com mais de um responsável conta uma vez.</p>`;
 }
 function miniLista(lista, vazio){
   if(!lista.length) return `<div class="empty">${vazio}</div>`;
@@ -1221,7 +1259,7 @@ function montarQuadro(el, ctx, viewFixa){
   if(!viewsDisponiveis().some(v=>v[0]===f.view)) f.view='status';
   el.innerHTML=`<div class="bhead">
       <div class="vtabs" id="vtabs"></div>
-      <div class="bfilters" id="bfil">${filtrosHTML(f,{busca:true,periodo:{hoje:'Vence hoje',prox7:'Vence em até 7 dias',mes:'Vence este mês',pers:'Personalizado'},periodoLabel:'Prazo'})}
+      <button class="btn sm filt-tg" data-act="filtros">${ic('search',15)} Filtros e busca</button><div class="bfilters" id="bfil">${filtrosHTML(f,{busca:true,periodo:{hoje:'Vence hoje',prox7:'Vence em até 7 dias',mes:'Vence este mês',pers:'Personalizado'},periodoLabel:'Prazo'})}
         ${isAdmin()?`<button class="btn primary sm" data-act="nova">${ic('plus',15)} Nova demanda</button>`:''}</div>
     </div><div id="board"></div>`;
   bindFiltros($('#bfil',el), f, ()=>desenharQuadro(el));
@@ -1385,7 +1423,7 @@ async function reabrir(d){
 /* ---------- Acompanhamento da equipe ---------- */
 PAGES.acompanhamento={ title:'Acompanhamento de demandas', admin:true,
   mount(el,ctx){ const f=F.acomp; if(ctx.q?.colab) f.sel=ctx.q.colab;
-    el.innerHTML=`<div class="bhead"><div class="bfilters" id="afil">${filtrosHTML(f,{periodo:{hoje:'Recebidas hoje','7d':'Últimos 7 dias',mes:'Este mês',mespassado:'Mês passado',ano:'Este ano',pers:'Personalizado'},periodoLabel:'Recebimento'})}<button class="btn sm" data-act="limpar-acomp">Limpar filtros</button></div></div><div id="ares"></div>`;
+    el.innerHTML=`<div class="bhead"><button class="btn sm filt-tg" data-act="filtros">${ic('search',15)} Filtros</button><div class="bfilters" id="afil">${filtrosHTML(f,{periodo:{hoje:'Recebidas hoje','7d':'Últimos 7 dias',mes:'Este mês',mespassado:'Mês passado',ano:'Este ano',pers:'Personalizado'},periodoLabel:'Recebimento'})}<button class="btn sm" data-act="limpar-acomp">Limpar filtros</button></div></div><div id="ares"></div>`;
     bindFiltros($('#afil',el),f,()=>this.update(el)); this.update(el); },
   update(el){
     const f=F.acomp; const box=$('#ares',el); if(!box) return;
@@ -1399,7 +1437,7 @@ PAGES.acompanhamento={ title:'Acompanhamento de demandas', admin:true,
       <div style="display:grid;gap:16px;margin-top:16px">
         <section class="card"><div class="card-h"><h3><span class="red">${ic('alert',17)}</span> Atrasos agora</h3><span class="ml muted sm">${atr.length}</span></div>${miniLista(atr.slice(0,12),'Nenhuma demanda em atraso.')}</section>
         <section class="card"><div class="card-h"><h3>${ic('bell',17)} Notificações enviadas</h3><span class="ml muted sm">cada aviso vai só para o responsável</span></div>
-          ${ntf.length?`<table class="tbl"><colgroup><col style="width:16%"><col style="width:16%"><col style="width:18%"><col><col style="width:9%"></colgroup><thead><tr><th>Quando</th><th>Para</th><th>Aviso</th><th>Demanda</th><th class="n">Lida</th></tr></thead><tbody>${ntf.map(n=>`<tr><td class="sm">${fmtCurto(n.criadaEm)}</td><td>${escH(firstName(n.paraNome||userById(n.paraUid)?.nome||'—'))}</td><td><span class="tag ${n.tipo==='vencido'?'t-red':(n.tipo==='h2'||n.tipo==='h24')?'t-orange':'t-blue'}">${tipoN[n.tipo]||n.tipo}</span></td><td><a href="#/demanda/${escH(n.demandaId)}">${escH(n.demandaTitulo)}</a></td><td class="n">${n.lida?ic('check',15):'—'}</td></tr>`).join('')}</tbody></table>`:'<div class="empty">Nenhuma notificação enviada ainda.</div>'}
+          ${ntf.length?`<table class="tbl"><colgroup><col style="width:22%"><col style="width:20%"><col class="hide-sm" style="width:18%"><col><col class="hide-sm" style="width:9%"></colgroup><thead><tr><th>Quando</th><th>Para</th><th class="hide-sm">Aviso</th><th>Demanda</th><th class="n hide-sm">Lida</th></tr></thead><tbody>${ntf.map(n=>`<tr><td class="sm">${fmtCurto(n.criadaEm)}</td><td>${escH(firstName(n.paraNome||userById(n.paraUid)?.nome||'—'))}</td><td class="hide-sm"><span class="tag ${n.tipo==='vencido'?'t-red':(n.tipo==='h2'||n.tipo==='h24')?'t-orange':'t-blue'}">${tipoN[n.tipo]||n.tipo}</span></td><td><a href="#/demanda/${escH(n.demandaId)}">${escH(n.demandaTitulo)}</a><div class="sm-t t-sub">${tipoN[n.tipo]||n.tipo}${n.lida?' · lida':''}</div></td><td class="n hide-sm">${n.lida?ic('check',15):'—'}</td></tr>`).join('')}</tbody></table>`:'<div class="empty">Nenhuma notificação enviada ainda.</div>'}
         </section>
       </div>`;
   }};
@@ -1550,6 +1588,8 @@ document.addEventListener('click', async e=>{
     case 'limpar-acomp': Object.assign(F.acomp,{colab:'',cat:'',urg:'',status:'',periodo:'',de:'',ate:'',sel:null}); route(); break;
     case 'csv': PAGES.relatorios.csv(); break;
     case 'imprimir': window.print(); break;
+    case 'filtros': t.nextElementSibling?.classList.toggle('aberto'); break;
+    case 'nova-mob': if(ehMax(S.me)) location.hash='#/painel'; else if(cur?.ctx.name==='adicionar') window.scrollTo({top:0,behavior:'smooth'}); else location.hash='#/adicionar'; break;
     case 'novo-colab': modalColab(null); break;
     case 'equipe-inicial': { const faltam=EQUIPE_INICIAL.filter(n=>!S.users.some(u=>norm(u.nome)===norm(n))); await store.createUsers(faltam.map(nome=>({nome,ativo:true,recebeDemandas:!ehMax({nome}),avatar:null}))); toast(`✓ ${faltam.length} colaborador(es) cadastrado(s).`,'ok'); if(!S.me?.uid) setTimeout(()=>escolherPessoa(),400); break; }
     case 'trocar-eu': e.preventDefault(); escolherPessoa(); break;
