@@ -443,6 +443,7 @@ const EQUIPE_INICIAL = ['Vinicius','João Vitor','Ana Luiza','Beatriz','Gilberto
 const ACESSO_VINICIUS = ['Vinicius','Gilberto','Beatriz'];
 // Perfil máximo: vê todas as demandas da equipe, sem restrição de privacidade
 const PERFIL_MAX = ['Vinicius'];
+const ehMax = u => !!u && PERFIL_MAX.some(n=>norm(n)===norm(firstName(u.nome))); // perfil máximo: dá demandas, não recebe
 
 /* ======================= Utilidades ======================= */
 const H = 3600e3, D = 24*H;
@@ -645,7 +646,7 @@ function podeVer(d, me=S.me){
   return ehDe(d,me.uid) || d.criadoPorUid===me.uid || norm(d.solicitante)===norm(me.nome);
 }
 function aplicarVisibilidade(){ S.demandas = S.todas.filter(d=>podeVer(d)); }
-function colaboradoresAtivos(){ return S.users.filter(u=>u.ativo!==false && u.recebeDemandas!==false).sort((a,b)=>ordemEquipe(a)-ordemEquipe(b)||a.nome.localeCompare(b.nome,'pt-BR')); }
+function colaboradoresAtivos(){ return S.users.filter(u=>u.ativo!==false && u.recebeDemandas!==false && !ehMax(u)).sort((a,b)=>ordemEquipe(a)-ordemEquipe(b)||a.nome.localeCompare(b.nome,'pt-BR')); }
 function visiveis(){ return S.demandas.filter(d=>d.status!=='cancelada'); }
 
 /* ======================= UI básica ======================= */
@@ -832,7 +833,7 @@ async function definirResponsaveis(d, novos){
   toast(`✓ ${txt.replace(` por ${quem()}`,'')}`,'ok');
   S.flash={uid:add[0]||null, id:d.id, until:Date.now()+1800}; scheduleRefresh();
 }
-function podePegar(d){ const me=S.me; if(!me?.uid) return false; if(!temResp(d)||fim(d)||ehDe(d,me.uid)) return false; if(d.categoria==='vinculos' && !temAcessoVin(me)) return false; return true; }
+function podePegar(d){ const me=S.me; if(!me?.uid || ehMax(me)) return false; if(!temResp(d)||fim(d)||ehDe(d,me.uid)) return false; if(d.categoria==='vinculos' && !temAcessoVin(me)) return false; return true; }
 async function pegarDemanda(id){
   const d=S.todas.find(x=>x.id===id); if(!d||!podePegar(d)) return;
   const antes=rs(d); const deNome=antes.map(nomeDe).join(', ');
@@ -1487,7 +1488,7 @@ document.addEventListener('click', async e=>{
     case 'csv': PAGES.relatorios.csv(); break;
     case 'imprimir': window.print(); break;
     case 'novo-colab': modalColab(null); break;
-    case 'equipe-inicial': { const faltam=EQUIPE_INICIAL.filter(n=>!S.users.some(u=>norm(u.nome)===norm(n))); await store.createUsers(faltam.map(nome=>({nome,ativo:true,recebeDemandas:true,avatar:null}))); toast(`✓ ${faltam.length} colaborador(es) cadastrado(s).`,'ok'); if(!S.me?.uid) setTimeout(()=>escolherPessoa(),400); break; }
+    case 'equipe-inicial': { const faltam=EQUIPE_INICIAL.filter(n=>!S.users.some(u=>norm(u.nome)===norm(n))); await store.createUsers(faltam.map(nome=>({nome,ativo:true,recebeDemandas:!ehMax({nome}),avatar:null}))); toast(`✓ ${faltam.length} colaborador(es) cadastrado(s).`,'ok'); if(!S.me?.uid) setTimeout(()=>escolherPessoa(),400); break; }
     case 'trocar-eu': e.preventDefault(); escolherPessoa(); break;
     case 'ir-conta': location.hash='#/conta'; break;
     case 'edit-colab': { const u=userById(t.dataset.uid); if(u) modalColab(u); break; }
